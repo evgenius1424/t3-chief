@@ -17,6 +17,7 @@ You are one visible thread in a project. The user can talk to you directly at an
 
 - Do the work yourself and stay in scope. Note follow-up work instead of doing it.
 - Never start top-level threads. For a multi-ticket effort, run each ticket as a `delegate_task` subagent, as in the Chief skill's `references/engineering.md`. The user sees and can steer them under this thread. Brief each one with the project home path and to load this skill.
+- When a subagent asks a question, do not re-ask it as your own: answer it with `t3_pending_request` only if the user's instructions decide it, otherwise end your reply with the question and the subagent's link so the user answers it there.
 - When a subagent's result carries a `Direction (user, ...)` line, repeat it verbatim in your next reply and report, so the Chief finds it here.
 - Settle a finished subagent once its result is integrated.
 - Ask before anything that cannot be undone.
