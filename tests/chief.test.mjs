@@ -124,15 +124,16 @@ function quietly(run) {
   }
 }
 
-test("without group fields, membership falls back to the ledger and work ids", () => {
+test("without group fields, membership falls back to the ledger and this project's pending work ids", () => {
   const all = [
     { threadId: "chief", title: "Project chat", status: "idle" },
     { threadId: "a", title: "[w-1] Research", status: "completed", latestRunId: "r1" },
     { threadId: "m", title: "Started by hand", status: "completed", latestRunId: "r2" },
     { threadId: "z", title: "Unrelated", status: "completed", latestRunId: "r3" },
   ];
-  const ledger = emptyLedger({ m: { runId: "r1", itemCount: 0 } });
+  const ledger = emptyLedger({ m: { runId: "r1", itemCount: 0 } }, { "w-1": { title: "Research", createdAt: "2026-12-13T11:59:00Z" } });
   assert.deepEqual(members(PROJECT, ledger, all).map((t) => t.threadId), ["a", "m"]);
+  assert.deepEqual(members(PROJECT, emptyLedger({ m: { runId: "r1" } }), all).map((t) => t.threadId), ["m"]);
 });
 
 test("ack registers a hand-started thread even when groups are off", () => {

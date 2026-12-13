@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
-export const WORK_ID = /\[w-[\w-]+\]/;
 export const STALE_PENDING_MS = 10 * 60 * 1000;
 export const LOCK_STALE_MS = 30 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
@@ -16,7 +16,7 @@ const USAGE = `usage:
   chief.mjs home <group id>
   chief.mjs sync <home> [--threads <file>] [--quiet]
   chief.mjs ack <home> (<thread id> [--run <run id>] [--position <n>] | --all) [--threads <file>]
-  chief.mjs pending <home> add <work id> <title>
+  chief.mjs pending <home> (add <title> | drop <work id>)
   chief.mjs lint <home>`;
 
 const COMMANDS = { init, home, sync, ack, pending, lint };
@@ -85,7 +85,7 @@ export function sync({ positional: [dir], flags }) {
   const project = loadProject(dir);
   const ledger = loadLedger(dir);
   const all = loadThreads(project, flags);
-  const digest = { ...diff(project, ledger, members(project, ledger, all), Date.now()), groupsVisible: groupsVisible(all) };
+  const digest = { ...diff(project, ledger, members(project, ledger, all), Date.now(), all), groupsVisible: groupsVisible(all) };
   for (const { workId } of digest.launched) delete ledger.pending[workId];
   if (digest.launched.length > 0) saveLedger(dir, ledger);
   if (!flags.quiet) console.log(JSON.stringify(digest, null, 2));
@@ -124,12 +124,19 @@ function ackLocked(dir, project, all, threadId, flags) {
   saveLedger(dir, ledger);
 }
 
-export function pending({ positional: [dir, action, workId, ...title] }) {
-  if (action !== "add" || !workId || title.length === 0) throw new Error("usage: pending <home> add <work id> <title>");
+export function pending({ positional: [dir, action, ...rest] }) {
+  if (!["add", "drop"].includes(action) || rest.length === 0) throw new Error("usage: pending <home> (add <title> | drop <work id>)");
   loadProject(dir);
   withLock(lockPath(dir), () => {
     const ledger = loadLedger(dir);
-    ledger.pending[workId] = { title: title.join(" "), createdAt: new Date().toISOString() };
+    if (action === "drop") {
+      if (!(rest[0] in ledger.pending)) throw new Error(`no pending launch ${rest[0]}`);
+      delete ledger.pending[rest[0]];
+    } else {
+      const workId = mintWorkId(ledger);
+      ledger.pending[workId] = { title: rest.join(" "), createdAt: new Date().toISOString() };
+      console.log(workId);
+    }
     saveLedger(dir, ledger);
   });
 }
@@ -142,7 +149,7 @@ export function lint({ positional: [dir] }) {
   return problems.length === 0 ? 0 : 1;
 }
 
-export function diff(project, ledger, threads, now) {
+export function diff(project, ledger, threads, now, all = threads) {
   const digest = { chiefThreadId: project.chiefThreadId, ended: [], needsYou: [], changed: [], joined: [], left: [], launched: [], stalePending: [] };
   const live = new Set();
 
@@ -165,7 +172,7 @@ export function diff(project, ledger, threads, now) {
   }
 
   for (const [workId, entry] of Object.entries(ledger.pending)) {
-    const match = threads.find((thread) => thread.title.includes(`[${workId}]`));
+    const match = all.find((thread) => thread.title.includes(`[${workId}]`));
     if (match) digest.launched.push({ workId, threadId: match.threadId, link: match.link });
     else if (now - Date.parse(entry.createdAt) > STALE_PENDING_MS) digest.stalePending.push({ workId, ...entry });
   }
@@ -175,7 +182,8 @@ export function diff(project, ledger, threads, now) {
 export function members(project, ledger, all) {
   const others = all.filter((thread) => thread.threadId !== project.chiefThreadId);
   if (groupsVisible(all)) return others.filter((thread) => thread.group?.id === project.groupId);
-  return others.filter((thread) => thread.threadId in ledger.threads || WORK_ID.test(thread.title));
+  const workIds = Object.keys(ledger.pending);
+  return others.filter((thread) => thread.threadId in ledger.threads || workIds.some((id) => thread.title.includes(`[${id}]`)));
 }
 
 export function lintMemory(memoryDir) {
@@ -210,6 +218,14 @@ function lintEntries(page, text) {
   return problems;
 }
 
+
+function mintWorkId(ledger) {
+  const taken = new Set([...Object.keys(ledger.pending), ...Object.values(ledger.threads).map((known) => known.workId)]);
+  for (;;) {
+    const id = `w-${[...randomBytes(6)].map((byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("")}`;
+    if (!taken.has(id)) return id;
+  }
+}
 
 function groupsVisible(all) {
   return all.length === 0 || all.some((thread) => "group" in thread);
