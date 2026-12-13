@@ -8,7 +8,7 @@ Reading T3 Code at `pingdotgg/t3code@9c07e7f`, confirmed by experiment on T3 Cod
 
 - `notifyOnCompletion` wakes the launcher once, for the launched thread's first run. A server restart marks the run cancelled and no notice is sent.
 - `t3_thread_send` never wakes the sender (issue 28180, closed without a fix).
-- `clientRequestId` dedupes within the calling thread only, so a new Chief cannot rely on it.
+- `clientRequestId` dedupes within the calling thread only, so a new Chief cannot rely on it. (Corrected in [0003](0003-correctness-boundaries.md): the scope is the thread's MCP session.)
 - Thread worktrees do not contain untracked files, and committed files fork per branch.
 - After `/clear` a thread forgets a loaded skill, and a skill with `disable-model-invocation` cannot be reloaded by the model itself.
 
@@ -24,7 +24,7 @@ The user wants to see and steer every piece of work at the thread level, in the 
 
 ## Consequences
 
-- No result is lost as long as T3 keeps its database, at the cost of a sync command per Chief turn.
+- ~~No result is lost as long as T3 keeps its database.~~ Overstated: the first implementation could skip runs and ack unread messages. [ADR 0003](0003-correctness-boundaries.md) states what holds now. The cost is still a sync command per Chief turn.
 - The Chief learns about direct conversations within one sync.
 - Node 22 and git are runtime requirements.
 - If T3 adds wakes for sends, the sync stays as the safety net but runs less often.

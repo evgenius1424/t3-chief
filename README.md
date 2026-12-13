@@ -11,7 +11,7 @@ It ships as two agent skills and one small script, so it installs on any machine
 - **Chief** ([`t3-chief`](skills/t3-chief/SKILL.md)): the project chat. Answers questions itself, sends work to threads, relays results.
 - **Threads** ([`t3-chief-thread`](skills/t3-chief-thread/SKILL.md)): every thread in the project's T3 group, including ones you start by hand. You can steer any of them directly; your words there win.
 - **Project home**: `~/.t3-chief/projects/<slug>/`, a git repo outside your code repos with `PROJECT.md`, `project.json`, `memory/` and a ledger.
-- **Sync** (`skills/t3-chief/scripts/chief.mjs sync`): compares T3's thread list with the ledger, so finished runs, questions and your direct conversations reach the Chief even when T3 sends no wake. See [ADR 0002](docs/decisions/0002-visible-threads-and-reconciliation.md).
+- **Sync** (`skills/t3-chief/scripts/chief.mjs sync`): compares T3's thread list with the ledger of processed runs, so finished runs, questions and your direct conversations reach the Chief even when T3 sends no wake. See [ADR 0002](docs/decisions/0002-visible-threads-and-reconciliation.md) and, for what it does and does not guarantee, [ADR 0003](docs/decisions/0003-correctness-boundaries.md).
 
 ## Install
 
@@ -38,7 +38,8 @@ Needs T3 Code v0.1.16 or newer, **Settings → Labs → Thread groups** on, Node
 
 ```sh
 npm install
-npm run check   # validator, installer syntax, unit tests
+npm run check   # validator, installer syntax, unit and interleaving tests
+CHIEF_SEEDS=3000 node --test tests/interleavings.test.mjs   # a longer random search
 ```
 
 ## Credits
