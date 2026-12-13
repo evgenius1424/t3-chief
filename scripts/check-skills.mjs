@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
@@ -6,9 +6,14 @@ import { parseDocument } from "yaml";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKILLS_DIR = join(ROOT, "skills");
 const REQUIRED_KEYS = ["name", "description"];
+const KNOWN_KEYS = ["name", "description", "license", "allowed-tools", "metadata", "argument-hint", "disable-model-invocation", "user-invocable"];
 const MAX_DESCRIPTION = 1024;
+const MAX_SKILL_LINES = 120;
 
-const failures = [...skillFiles(SKILLS_DIR)].flatMap(checkSkill);
+const failures = readdirSync(SKILLS_DIR)
+  .map((name) => join(SKILLS_DIR, name))
+  .filter((path) => statSync(path).isDirectory())
+  .flatMap(checkSkillDir);
 
 if (failures.length > 0) {
   console.error(failures.join("\n"));
@@ -16,6 +21,12 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log("All skills are valid.");
+
+function checkSkillDir(dir) {
+  const file = join(dir, "SKILL.md");
+  if (!existsSync(file)) return [`${relative(ROOT, dir)}: no SKILL.md`];
+  return [...checkSkill(file), ...markdownFiles(dir).flatMap(checkLinks)];
+}
 
 function checkSkill(file) {
   const where = relative(ROOT, file);
@@ -28,23 +39,27 @@ function checkSkill(file) {
 
   const data = doc.toJS() ?? {};
   return [
-    ...missingKeys(data).map((key) => `${where}: missing \`${key}\``),
-    ...nameMismatch(data, file).map((msg) => `${where}: ${msg}`),
-    ...descriptionTooLong(data).map((msg) => `${where}: ${msg}`),
-    ...brokenLinks(text, file).map((link) => `${where}: broken link \`${link}\``),
-  ];
+    ...REQUIRED_KEYS.filter((key) => typeof data[key] !== "string" || data[key].trim() === "").map((key) => `missing \`${key}\``),
+    ...Object.keys(data).filter((key) => !KNOWN_KEYS.includes(key)).map((key) => `unknown frontmatter key \`${key}\``),
+    ...nameMismatch(data, file),
+    ...descriptionProblems(data),
+    ...(text.split("\n").length > MAX_SKILL_LINES ? [`over ${MAX_SKILL_LINES} lines; move reference material behind a link`] : []),
+  ].map((problem) => `${where}: ${problem}`);
 }
 
-function* skillFiles(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* skillFiles(path);
-    else if (entry.name === "SKILL.md") yield path;
-  }
-}
-
-function missingKeys(data) {
-  return REQUIRED_KEYS.filter((key) => typeof data[key] !== "string" || data[key].trim() === "");
+function checkLinks(file) {
+  const where = relative(ROOT, file);
+  const text = readFileSync(file, "utf8");
+  return [...text.matchAll(/\]\(([^)\s]+)\)/g)]
+    .map((m) => m[1])
+    .filter((link) => !/^[a-z]+:/i.test(link))
+    .flatMap((link) => {
+      const [path, anchor] = link.split("#");
+      const target = path ? join(dirname(file), path) : file;
+      if (!existsSync(target)) return [`${where}: broken link \`${link}\``];
+      if (anchor && !anchors(target).includes(anchor)) return [`${where}: missing anchor \`${link}\``];
+      return [];
+    });
 }
 
 function nameMismatch(data, file) {
@@ -52,12 +67,26 @@ function nameMismatch(data, file) {
   return data.name && data.name !== folder ? [`name \`${data.name}\` differs from folder \`${folder}\``] : [];
 }
 
-function descriptionTooLong(data) {
-  const length = data.description?.length ?? 0;
-  return length > MAX_DESCRIPTION ? [`description is ${length} chars, max ${MAX_DESCRIPTION}`] : [];
+function descriptionProblems(data) {
+  const description = data.description ?? "";
+  return [
+    ...(description.length > MAX_DESCRIPTION ? [`description is ${description.length} chars, max ${MAX_DESCRIPTION}`] : []),
+    ...(description && !/\bUse when\b/.test(description) ? ["description should say when to use the skill (\"Use when ...\")"] : []),
+  ];
 }
 
-function brokenLinks(text, file) {
-  const links = [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1].split("#")[0]).filter(Boolean);
-  return links.filter((link) => !/^[a-z]+:/i.test(link) && !existsSync(join(dirname(file), link)));
+function markdownFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return markdownFiles(path);
+    return entry.name.endsWith(".md") ? [path] : [];
+  });
+}
+
+function anchors(file) {
+  if (!file.endsWith(".md") || statSync(file).isDirectory()) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => /^#{1,6} /.test(line))
+    .map((line) => line.replace(/^#+ /, "").trim().toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-"));
 }

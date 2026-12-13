@@ -2,44 +2,37 @@
 
 ## Goal
 
-Claude Projects in T3 Code: talk to one pinned project chat; it starts a thread per activity, follows each one, relays results and remembers what the project learned. Installable on any machine as agent skills. See [ADR 0001](decisions/0001-skill-first.md).
+Claude Projects in T3 Code: one pinned project chat where you think and hand off work, visible threads you can also talk to directly, and a memory that keeps what the project learned. Local files, any provider, nothing forked. See [ADR 0001](decisions/0001-skill-first.md) and [ADR 0002](decisions/0002-visible-threads-and-reconciliation.md).
 
 ## Feature map
 
-| Claude Projects                   | T3 Chief                                         | Phase |
-| --------------------------------- | ------------------------------------------------ | ----- |
-| Project                           | Thread group (`t3_thread_group`), pinnable       | 1     |
-| Project chat with coordinator     | Pinned thread running `t3-chief`                 | 1     |
-| One thread per activity           | `t3_thread_launch`, auto-joined to the group     | 1     |
-| Thread brief with user's words    | Brief format in `t3-chief/references`            | 1     |
-| Coordinator wakes on thread done  | `notifyOnCompletion` on launch                   | 1     |
-| Thread reports back               | `outputSchema` + `t3_submit_output`              | 1     |
-| Project memory                    | `.t3-chief/memory/` wiki with `MEMORY.md` index  | 1     |
-| Resolve / remind                  | Settle, snooze, `schedule_task`                  | 1     |
-| Durable multi-step activities     | A T3 workflow, if wakes prove too lossy          | 2     |
-| Decision cards                    | Workflow `ask`, or plain questions               | 2     |
-| Spec, tickets, retro procedures   | Matt Pocock's skills, read by path if installed  | 3     |
-| Project overview UI               | Custom frontend from a fork of `apps/web`        | 4     |
+| Claude Projects | T3 Chief |
+| --- | --- |
+| Project | A project home in `~/.t3-chief/projects/<slug>/` plus a T3 thread group |
+| Project chat | The thread named as Chief in `project.json`, running `t3-chief` |
+| Threads you can open and steer | Top-level grouped threads running `t3-chief-thread`, ticket threads included |
+| The coordinator learns what happened | `chief.mjs sync` diffs `t3 thread list` against a ledger; launch wakes only speed it up |
+| Shared memory | `memory/` in the project home, a git repo, dated and sourced entries |
+| Project instructions | `PROJECT.md`, read by every thread |
+| Decision cards | Questions surfaced from `needsUser` and `waitingForInput` |
+| Threads resolve when done, reopen on demand | The Chief settles finished threads; you reopen one by writing in it |
 
 ## Phases
 
-0. **Scaffold** (this PR): repo layout, skill stubs, checks, install script, plan.
-1. **Core loop**: write the coordinator and thread skills properly, dogfood on one real project, record what breaks.
-2. **Durable report-back**: `notifyOnCompletion` is best effort. If dogfooding shows lost wakes, add `workflows/` with a T3 workflow the installer copies to `~/.t3/workflows/`.
-3. **Engineering procedures**: route large work through spec, tickets, implement and retro, drawing on Matt Pocock's `chief-of-staff` and related skills.
-4. **Optional UI**: only if the sidebar is the bottleneck, a custom frontend with a project view (pinned chat, thread cards, memory panel).
+1. **Core loop** (this change): skills, project home, sync script, acceptance scenarios, local checks.
+2. **Experiments** E1 to E5 from the investigation on a real T3 install. Adjust the skills to what they show.
+3. **Dogfood** on one real project for two weeks. Every failure becomes a scenario in `evals/scenarios.md`.
+4. **Eval harness**: drive the scenarios with `t3 thread send --wait --json` and assert on T3 state, the ledger and memory diffs. Then a longitudinal synthetic project.
+5. **Later, only with evidence**: memory consolidation runs, a workflow for durable sends, per-role model choice.
 
 ## Requirements
 
-T3 Code v0.1.16 or newer (released 2026-12-12), with **Settings → Labs → Thread groups** on for every machine the project uses.
+T3 Code v0.1.16 or newer with **Settings → Labs → Thread groups** on, Node 22 for `chief.mjs`, and `git`.
 
 ## Open questions
 
-- Which providers the user runs day to day.
-- How reliable `notifyOnCompletion` is in practice.
-- Where memory should live when a project spans several repos.
+- Which providers you use day to day.
+- How often launch wakes are lost in daily use, beyond server restarts.
+- Group behaviour with Labs → Thread groups on: the `group` field in `t3 thread list`, auto-joining of launched threads.
 
-## Sources (reviewed 2026-12-13)
-
-- T3 Code: `docs/user/thread-sidebar.md`, `docs/user/subagents.md`, `docs/user/custom-frontends.md`, `skills/t3-workflows/SKILL.md`, `packages/provider-core/src/server/orchestrationInstructions.ts`, `apps/server/src/mcp/toolkits/` and `packages/contracts/src/orchestratorMcp.ts` at `pingdotgg/t3code@0449784` and tag `v0.1.16`.
-- Matt Pocock, `skills/in-progress/chief-of-staff/SKILL.md` in `mattpocock/skills`.
+Answered by experiment on T3 Code 0.1.16 (2026-12-13, [write-up](experiments/2026-12-13-p0.md)): the gate script can be set only in the app's scheduled task form; Claude and Codex threads in `full-access` read and write `~/.t3-chief`, while `auto-accept-edits` needs approval to read outside the project.
