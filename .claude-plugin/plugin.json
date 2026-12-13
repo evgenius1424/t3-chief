@@ -1,0 +1,8 @@
+{
+  "name": "t3-chief",
+  "version": "0.0.1",
+  "description": "Claude Projects-style project chat and activity threads for T3 Code.",
+  "repository": "https://github.com/evgenius1424/t3-chief",
+  "license": "MIT",
+  "keywords": ["t3-code", "projects", "threads", "orchestration", "skills"]
+}
