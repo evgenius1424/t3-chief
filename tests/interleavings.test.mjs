@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { TERMINAL, main } from "../skills/t3-chief/scripts/chief.mjs";
+
+const SEEDS = Number(process.env.CHIEF_SEEDS ?? 150);
+const STEPS = 60;
+
+test("a run that ended while the Chief was away stays visible after the user starts a newer one", () => {
+  const { home, world, sync, ack } = setup();
+  world.add("a");
+  world.start("a");
+  world.finish("a");
+  ack("a", world.read("a"), 1);
+  world.start("a");
+  world.finish("a");
+  world.start("a");
+  world.finish("a");
+  const [ended] = sync().ended;
+  assert.deepEqual([ended.afterOrdinal, ended.latestOrdinal], [1, 3]);
+  ack("a", world.read("a"), 3);
+  assert.equal(sync().ended.length, 0);
+  assert.ok(home);
+});
+
+test("acking only the newest run keeps the skipped one reported", () => {
+  const { world, sync, ack } = setup();
+  world.add("a");
+  world.start("a");
+  world.finish("a");
+  ack("a", world.read("a"), 1);
+  world.start("a");
+  world.finish("a");
+  world.start("a");
+  ack("a", world.read("a"), 1);
+  world.finish("a");
+  const [ended] = sync().ended;
+  assert.deepEqual([ended.afterOrdinal, ended.latestOrdinal], [1, 3]);
+});
+
+test("messages that arrive between reading a thread and acking it stay unread", () => {
+  const { world, sync, ack } = setup();
+  world.add("a");
+  world.start("a");
+  world.finish("a");
+  const read = world.read("a");
+  world.message("a");
+  world.message("a");
+  ack("a", read, 1);
+  assert.deepEqual(sync().changed.map((t) => t.afterPosition), [read.lastPosition]);
+});
+
+test("a stale Chief acking an older run never moves the ledger backwards", () => {
+  const { home, world, ack } = setup();
+  world.add("a");
+  world.start("a");
+  world.finish("a");
+  const old = world.read("a");
+  world.start("a");
+  world.finish("a");
+  ack("a", world.read("a"), 2);
+  ack("a", old, 1);
+  const known = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.a;
+  assert.deepEqual([known.ordinal, known.position], [2, world.read("a").lastPosition]);
+});
+
+test("random interleavings of runs, syncs, acks, crashes, restarts and two Chiefs lose no ended run and duplicate only after a crash or overlap", () => {
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    try {
+      explore(seed);
+    } catch (error) {
+      error.message = `seed ${seed}: ${error.message}`;
+      throw error;
+    }
+  }
+});
+
+function explore(seed) {
+  const random = prng(seed);
+  const { home, world, sync, ack } = setup();
+  const processed = new Map();
+  const chiefs = seed % 2 === 0 ? [null] : [null, null];
+  let crashes = 0;
+  const pick = (list) => list[Math.floor(random() * list.length)];
+
+  for (let step = 0; step < STEPS; step++) {
+    const roll = random();
+    if (roll < 0.1 && world.ids().length < 4) world.add(`t${world.ids().length}`);
+    else if (roll < 0.45 && world.ids().length > 0) {
+      const id = pick(world.ids());
+      if (world.running(id)) world.finish(id, pick(["completed", "completed", "failed", "interrupted"]));
+      else if (random() < 0.3) world.message(id);
+      else world.start(id);
+    } else if (roll < 0.5) world.restart();
+    else if (roll < 0.55) {
+      const i = Math.floor(random() * chiefs.length);
+      if (chiefs[i]) crashes++;
+      chiefs[i] = null;
+    } else {
+      const i = Math.floor(random() * chiefs.length);
+      chiefs[i] ??= chiefTurn(world, processed, sync, ack, home);
+      if (chiefs[i].next().done) chiefs[i] = null;
+    }
+  }
+
+  crashes += chiefs.filter(Boolean).length;
+  world.restart();
+  for (let round = 0; round < 10; round++) {
+    const turn = chiefTurn(world, processed, sync, ack, home);
+    while (!turn.next().done);
+    if (sync(true) === 1) break;
+  }
+  assert.equal(sync(true), 1, "sync never went quiet");
+  for (const id of world.ids()) {
+    for (const run of world.read(id).runs) {
+      if (TERMINAL.has(run.status)) assert.ok(processed.has(`${id}:${run.ordinal}`), `run ${id}:${run.ordinal} (${run.status}) was never processed`);
+    }
+  }
+  if (crashes === 0 && chiefs.length === 1) for (const [key, count] of processed) assert.equal(count, 1, `${key} processed ${count} times without a crash`);
+}
+
+function* chiefTurn(world, processed, sync, ack, home) {
+  const digest = sync();
+  yield;
+  for (const item of [...digest.ended, ...digest.joined, ...digest.changed]) {
+    const read = world.read(item.threadId);
+    yield;
+    const known = ledgerOf(home).threads[item.threadId];
+    const after = known?.ordinal ?? 0;
+    let through = after;
+    for (const run of read.runs.filter((r) => r.ordinal > after)) {
+      if (!TERMINAL.has(run.status)) break;
+      const key = `${item.threadId}:${run.ordinal}`;
+      processed.set(key, (processed.get(key) ?? 0) + 1);
+      through = run.ordinal;
+    }
+    yield;
+    ack(item.threadId, read, through);
+    const acked = ledgerOf(home).threads[item.threadId];
+    for (let ordinal = 1; ordinal <= (acked?.ordinal ?? 0); ordinal++) {
+      assert.ok(processed.has(`${item.threadId}:${ordinal}`), `ledger acknowledged unprocessed run ${item.threadId}:${ordinal}`);
+    }
+    yield;
+  }
+}
+
+function setup() {
+  const home = mkdtempSync(join(tmpdir(), "chief-model-"));
+  mkdirSync(join(home, "state"));
+  writeFileSync(join(home, "project.json"), JSON.stringify({ groupId: "g1", chiefThreadId: "chief" }));
+  const world = new World();
+  const file = join(home, "threads.json");
+  const publish = () => writeFileSync(file, JSON.stringify(world.list()));
+  const sync = (quiet = false) => {
+    publish();
+    if (quiet) return main(["sync", home, "--threads", file, "--quiet"]);
+    return JSON.parse(printed(() => main(["sync", home, "--threads", file])));
+  };
+  const ack = (id, read, through) => {
+    publish();
+    const run = read.runs.find((r) => r.ordinal === through);
+    const args = ["ack", home, id, "--threads", file, "--position", String(read.lastPosition), "--items", String(read.itemCount)];
+    if (run) args.push("--run", run.runId, "--ordinal", String(run.ordinal));
+    assert.equal(main(args), 0);
+  };
+  return { home, world, sync, ack };
+}
+
+class World {
+  #threads = {};
+
+  ids() {
+    return Object.keys(this.#threads);
+  }
+
+  add(id) {
+    this.#threads[id] = { runs: [], items: 0 };
+  }
+
+  running(id) {
+    return this.#threads[id].runs.at(-1)?.status === "running";
+  }
+
+  start(id) {
+    const thread = this.#threads[id];
+    thread.runs.push({ ordinal: thread.runs.length + 1, runId: `${id}:run:${thread.runs.length + 1}`, status: "running" });
+    thread.items++;
+  }
+
+  finish(id, status = "completed") {
+    this.#threads[id].runs.at(-1).status = status;
+    this.#threads[id].items++;
+  }
+
+  message(id) {
+    this.#threads[id].items++;
+  }
+
+  restart() {
+    for (const thread of Object.values(this.#threads)) {
+      const last = thread.runs.at(-1);
+      if (last?.status === "running") last.status = "cancelled";
+    }
+  }
+
+  read(id) {
+    const thread = this.#threads[id];
+    return { runs: thread.runs.map((run) => ({ ...run })), itemCount: thread.items, lastPosition: thread.items - 1 };
+  }
+
+  list() {
+    return Object.entries(this.#threads).map(([threadId, thread]) => ({
+      threadId,
+      title: threadId,
+      status: thread.runs.at(-1)?.status ?? "idle",
+      latestRunId: thread.runs.at(-1)?.runId ?? null,
+      runCount: thread.runs.length,
+      itemCount: thread.items,
+      group: { id: "g1", name: "model" },
+    }));
+  }
+}
+
+function ledgerOf(home) {
+  try {
+    return JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
+  } catch {
+    return { threads: {} };
+  }
+}
+
+function prng(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function printed(body) {
+  const lines = [];
+  const { log } = console;
+  console.log = (line) => lines.push(String(line));
+  try {
+    body();
+  } finally {
+    console.log = log;
+  }
+  return lines.join("\n");
+}

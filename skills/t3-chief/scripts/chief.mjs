@@ -15,7 +15,7 @@ const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
   chief.mjs home <group id>
   chief.mjs sync <home> [--threads <file>] [--quiet]
-  chief.mjs ack <home> (<thread id> [--run <run id>] [--position <n>] | --all) [--threads <file>]
+  chief.mjs ack <home> (<thread id> [--run <run id> --ordinal <n>] [--position <n>] [--items <n>] | --baseline) [--threads <file>]
   chief.mjs pending <home> (add <title> | drop <work id>)
   chief.mjs lint <home>`;
 
@@ -85,44 +85,38 @@ export function sync({ positional: [dir], flags }) {
   const project = loadProject(dir);
   const ledger = loadLedger(dir);
   const all = loadThreads(project, flags);
-  const digest = { ...diff(project, ledger, members(project, ledger, all), Date.now(), all), groupsVisible: groupsVisible(all) };
+  const threads = withRunCounts(members(project, ledger, all), ledger, flags);
+  const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all) };
   if (!flags.quiet) console.log(JSON.stringify(digest, null, 2));
   return isEmpty(digest) ? 1 : 0;
 }
 
 export function ack({ positional: [dir, threadId], flags }) {
   const project = loadProject(dir);
+  if (flags.all) throw new Error("--all is gone: ack each thread after processing it, or use --baseline at setup");
+  if (!threadId && !flags.baseline) throw new Error("missing thread id or --baseline");
+  if (flags.run && !flags.ordinal) throw new Error("--run needs --ordinal, from t3_thread_read recentRuns");
   const all = loadThreads(project, flags);
-  withLock(lockPath(dir), () => ackLocked(dir, project, all, threadId, flags));
-}
-
-function ackLocked(dir, project, all, threadId, flags) {
-  const ledger = loadLedger(dir);
-  const threads = members(project, ledger, all);
-  const targets = flags.all ? threads : all.filter((thread) => thread.threadId === threadId);
-
-  if (!flags.all && targets.length === 0) {
-    if (!threadId) throw new Error("missing thread id or --all");
-    delete ledger.threads[threadId];
-  }
-  for (const thread of targets) {
-    const known = ledger.threads[thread.threadId] ?? {};
-    const workId = known.workId ?? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) ?? null;
-    if (workId) delete ledger.pending[workId];
-    ledger.threads[thread.threadId] = {
-      title: thread.title,
-      workId,
-      runId: one(flags.run) ?? thread.latestRunId ?? null,
-      status: thread.status,
-      itemCount: thread.itemCount ?? 0,
-      position: flags.position ? Number(one(flags.position)) : known.position ?? null,
-    };
-  }
-  if (flags.all) {
-    const live = new Set(threads.map((thread) => thread.threadId));
-    for (const id of Object.keys(ledger.threads)) if (!live.has(id)) delete ledger.threads[id];
-  }
-  saveLedger(dir, ledger);
+  const mark = {
+    runId: one(flags.run) ?? null,
+    ordinal: flags.ordinal ? Number(one(flags.ordinal)) : null,
+    position: flags.position ? Number(one(flags.position)) : null,
+    items: flags.items ? Number(one(flags.items)) : null,
+  };
+  withLock(lockPath(dir), () => {
+    const ledger = loadLedger(dir);
+    if (flags.baseline) {
+      for (const thread of withRunCounts(members(project, ledger, all), ledger, flags, true)) {
+        const ordinal = thread.runCount ?? 0;
+        record(ledger, thread, { runId: thread.latestRunId ?? null, ordinal, position: null, items: thread.itemCount ?? 0 });
+      }
+    } else {
+      const thread = all.find((candidate) => candidate.threadId === threadId);
+      if (thread) record(ledger, thread, mark);
+      else delete ledger.threads[threadId];
+    }
+    saveLedger(dir, ledger);
+  });
 }
 
 export function pending({ positional: [dir, action, ...rest] }) {
@@ -163,8 +157,9 @@ export function diff(project, ledger, threads, now, all = threads) {
       digest.joined.push(summary);
       continue;
     }
-    const ended = TERMINAL.has(thread.status) && thread.latestRunId && thread.latestRunId !== known.runId;
-    if (ended) digest.ended.push({ ...summary, afterPosition: known.position });
+    if (hasUnprocessedRun(thread, known)) {
+      digest.ended.push({ ...summary, afterRunId: known.runId ?? null, afterOrdinal: known.ordinal ?? null, latestOrdinal: thread.runCount ?? null, afterPosition: known.position ?? null });
+    }
     else if (isQuiet(thread) && (thread.itemCount ?? 0) > (known.itemCount ?? 0)) digest.changed.push({ ...summary, afterPosition: known.position });
   }
 
@@ -220,6 +215,45 @@ function lintEntries(page, text) {
 }
 
 
+function record(ledger, thread, mark) {
+  const known = ledger.threads[thread.threadId] ?? {};
+  const workId = known.workId ?? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) ?? null;
+  if (workId) delete ledger.pending[workId];
+  const newer = mark.ordinal !== null && mark.ordinal >= (known.ordinal ?? 0);
+  ledger.threads[thread.threadId] = {
+    title: thread.title,
+    workId,
+    runId: newer ? mark.runId : known.runId ?? null,
+    ordinal: newer ? mark.ordinal : known.ordinal ?? 0,
+    position: highest(known.position, mark.position),
+    itemCount: highest(known.itemCount, mark.items) ?? 0,
+  };
+}
+
+function hasUnprocessedRun(thread, known) {
+  if (!thread.latestRunId || thread.latestRunId === known.runId) return false;
+  if (TERMINAL.has(thread.status)) return true;
+  return thread.runCount != null && thread.runCount - 1 > (known.ordinal ?? 0);
+}
+
+function withRunCounts(threads, ledger, flags, everyThread = false) {
+  return threads.map((thread) => {
+    const known = ledger.threads[thread.threadId];
+    const needed = thread.latestRunId && (everyThread || (known && thread.latestRunId !== known.runId));
+    if (!needed || thread.runCount !== undefined || flags.threads) return thread;
+    return { ...thread, runCount: showThread(thread.threadId).thread.runCount };
+  });
+}
+
+function showThread(threadId) {
+  return JSON.parse(t3("thread", "show", threadId, "--messages", "0", "--json"));
+}
+
+function highest(...values) {
+  const numbers = values.filter((value) => typeof value === "number" && !Number.isNaN(value));
+  return numbers.length === 0 ? null : Math.max(...numbers);
+}
+
 function mintWorkId(ledger) {
   const taken = new Set([...Object.keys(ledger.pending), ...Object.values(ledger.threads).map((known) => known.workId)]);
   for (;;) {
@@ -237,11 +271,11 @@ function loadThreads(project, flags) {
 }
 
 function listThreads(t3Project) {
-  const out = execFileSync(process.env.T3_BIN ?? "t3", ["thread", "list", "--project", t3Project, "--json"], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return JSON.parse(out);
+  return JSON.parse(t3("thread", "list", "--project", t3Project, "--json"));
+}
+
+function t3(...args) {
+  return execFileSync(process.env.T3_BIN ?? "t3", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 function summarize(thread) {

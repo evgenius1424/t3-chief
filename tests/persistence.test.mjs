@@ -50,8 +50,8 @@ test("home refuses when two project homes claim the same group", () => {
 test("a corrupt ledger stops the sync with a recovery hint and a backup to restore", () => {
   const home = projectHome();
   const threads = threadsFile(home, [thread("a", "r1")]);
-  main(["ack", home, "a", "--run", "r1", "--threads", threads]);
-  main(["ack", home, "a", "--run", "r1", "--threads", threads]);
+  main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", threads]);
+  main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", threads]);
   assert.ok(existsSync(join(home, "state", "ledger.json.bak")));
   writeFileSync(join(home, "state", "ledger.json"), '{"threads": {"a": ');
   const errors = [];
@@ -66,9 +66,9 @@ test("a lock held by a live process blocks writers, and a dead holder's lock is 
   process.env.T3_CHIEF_LOCK_WAIT_MS = "200";
   try {
     writeFileSync(lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
-    assert.equal(quietly(() => main(["ack", home, "a", "--run", "r1", "--threads", threads])), 2);
+    assert.equal(quietly(() => main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", threads])), 2);
     writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 17, at: Date.now() }));
-    assert.equal(main(["ack", home, "a", "--run", "r1", "--threads", threads]), 0);
+    assert.equal(main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", threads]), 0);
     assert.equal(existsSync(lock), false);
   } finally {
     delete process.env.T3_CHIEF_LOCK_WAIT_MS;
@@ -79,7 +79,7 @@ test("concurrent acks from separate processes never lose each other's updates", 
   const home = projectHome();
   const ids = Array.from({ length: 12 }, (_, i) => `t${i}`);
   const threads = threadsFile(home, ids.map((id) => thread(id, "r1")));
-  await Promise.all(ids.map((id) => run(["ack", home, id, "--run", "r1", "--threads", threads])));
+  await Promise.all(ids.map((id) => run(["ack", home, id, "--run", "r1", "--ordinal", "1", "--threads", threads])));
   assert.deepEqual(Object.keys(readJson(join(home, "state", "ledger.json")).threads).sort(), ids.sort());
 });
 

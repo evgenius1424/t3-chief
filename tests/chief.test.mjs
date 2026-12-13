@@ -47,7 +47,7 @@ test("pending launches match by work id, and go stale after ten minutes", () => 
 test("sync, ack and a second sync go quiet once everything is handled", () => {
   const home = projectHome();
   assert.equal(quietly(() => main(["sync", home, "--threads", FIXTURE, "--quiet"])), 0);
-  main(["ack", home, "--all", "--threads", FIXTURE]);
+  main(["ack", home, "--baseline", "--threads", FIXTURE]);
   const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
   assert.deepEqual(Object.keys(ledger.threads).sort(), ["a", "b", "c"]);
   const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")).map((t) => ({ ...t, waitingForInput: false }));
@@ -58,9 +58,9 @@ test("sync, ack and a second sync go quiet once everything is handled", () => {
 
 test("ack records the read position for one thread", () => {
   const home = projectHome();
-  main(["ack", home, "a", "--position", "11", "--threads", FIXTURE]);
+  main(["ack", home, "a", "--run", "r2", "--ordinal", "2", "--position", "11", "--items", "12", "--threads", FIXTURE]);
   const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
-  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", workId: null, runId: "r2", status: "completed", itemCount: 12, position: 11 });
+  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", workId: null, runId: "r2", ordinal: 2, position: 11, itemCount: 12 });
 });
 
 test("memory lint checks sources, user-only kinds and the index", () => {
@@ -136,11 +136,13 @@ test("without group fields, membership falls back to the ledger and this project
   assert.deepEqual(members(PROJECT, emptyLedger({ m: { runId: "r1" } }), all).map((t) => t.threadId), ["m"]);
 });
 
-test("ack registers a hand-started thread even when groups are off", () => {
+test("ack registers a hand-started thread even when groups are off, and its runs stay unprocessed until acked", () => {
   const home = projectHome();
   const file = join(home, "nogroups.json");
   writeFileSync(file, JSON.stringify([{ threadId: "m", title: "Started by hand", status: "completed", latestRunId: "r2", itemCount: 4 }]));
   main(["ack", home, "m", "--threads", file]);
-  assert.equal(JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.m.runId, "r2");
+  assert.equal(JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.m.runId, null);
+  assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 0);
+  main(["ack", home, "m", "--run", "r2", "--ordinal", "2", "--items", "4", "--threads", file]);
   assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 1);
 });
