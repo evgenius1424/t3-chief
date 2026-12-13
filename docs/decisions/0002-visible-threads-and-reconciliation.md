@@ -16,7 +16,7 @@ The user wants to see and steer every piece of work at the thread level, in the 
 
 ## Decision
 
-1. **All steerable work runs in visible top-level threads in the project's group.** That includes one thread per implementation ticket, launched by the activity thread. `delegate_task` is only for lookups and reviews nobody will steer.
+1. *Superseded by [0004](0004-two-levels.md).* **All steerable work runs in visible top-level threads in the project's group.** That includes one thread per implementation ticket, launched by the activity thread. `delegate_task` is only for lookups and reviews nobody will steer.
 2. **Project home outside every repository**: `~/.t3-chief/projects/<slug>/`, its own git repo, holding `PROJECT.md`, `project.json`, `memory/` and an uncommitted ledger. `~/.t3-chief/index.json` maps group ids to projects.
 3. **Reconciliation over notification.** `skills/t3-chief/scripts/chief.mjs sync` diffs `t3 thread list --json` against the ledger and reports ended runs, threads waiting on the user, new messages, threads that joined or left, and lost launches. The Chief runs it every turn, and optionally from a scheduled task. Wakes are a speed-up.
 4. **The Chief is a role named in `project.json`**, not a conversation. Any thread can take it over. The skill is model-invocable so it can be reloaded after compaction.

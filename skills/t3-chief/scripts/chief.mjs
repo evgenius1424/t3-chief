@@ -467,7 +467,7 @@ function chiefRoot() {
 }
 
 function projectTemplate(slug) {
-  return `# ${slug}\n\n## Purpose\n\n## Repositories\n\n## Policies\n\nStanding authorization: the Chief and this project's threads may start new top-level threads in this group for work the user asked for.\n\nAuto-settle finished threads: yes\n`;
+  return `# ${slug}\n\n## Purpose\n\n## Repositories\n\n## Policies\n\nStanding authorization: the Chief may start new top-level threads in this group for work the user asked for, and this project's threads may start subagents.\n\nAuto-settle finished threads: yes\n`;
 }
 
 function markdownLinks(text) {

@@ -35,7 +35,7 @@ What is canonical and what can be rebuilt:
 3. If none exists, run `chief.mjs init <slug> --group <new uuid> --chief <this thread id> --t3-project <path>`. It creates the home, `git init`s it, and registers the group. The group id must be a new UUID, even with groups off: it is the project's identity and becomes its T3 group when groups are turned on. Threads registered while groups were off stay tracked after that. Put this thread in the group with `t3_thread_group`.
 4. Write `PROJECT.md` with the user: purpose, repositories, what threads may do without asking, and this line, which T3's own instructions require before agents start top-level threads:
 
-   > Standing authorization: the Chief and this project's threads may start new top-level threads in this group for work the user asked for.
+   > Standing authorization: the Chief may start new top-level threads in this group for work the user asked for, and this project's threads may start subagents.
 
 5. Ask the user to set this thread's **Auto-settle behavior → Never**, and pin it with `t3_thread_organize`.
 6. Run `chief.mjs sync <home>` once and `chief.mjs ack <home> --baseline` to take a baseline. Baseline marks everything as processed without reading it, so use it only here.

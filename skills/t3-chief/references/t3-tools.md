@@ -18,7 +18,7 @@ Behaviour read from T3 Code's source at `pingdotgg/t3code@9c07e7f` and checked b
 | Group a thread | `t3_thread_group` | Hidden while Labs → Thread groups is off. A thread in another group needs `ungroup` first, with the user's say. |
 | Pin, settle | `t3_thread_organize` | Settle with `expectedLatestRunId`. A settled thread keeps its history, and a send to it unsettles it ✓. T3's own auto-settle only fires after days idle or a merged PR. Never archive: an archived thread refuses messages. |
 | Switch model | `t3_thread_configure` | Same provider: the loaded skill stays ✓. Another provider or a context overflow: a fresh session with about 16,000 tokens of history, loaded skills not carried over. |
-| Disposable helper | `delegate_task` | Not grouped. Its completion always reaches the parent. |
+| Subagent | `delegate_task` | Opens under the parent with its own composer. Can use another model, a worktree or a linked machine. Not grouped. Its completion always reaches the parent. |
 | Schedule | `schedule_task` with `bindToCurrentThread` | A repeat is skipped while the previous run is still queued. |
 | Another machine | `t3_environment_links`, then `environmentId` | The project home is not shared with it. |
 
