@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { diff, lintMemory, main } from "../skills/t3-chief/scripts/chief.mjs";
+import { diff, lintMemory, main, members } from "../skills/t3-chief/scripts/chief.mjs";
 
 const FIXTURE = new URL("./fixtures/threads.json", import.meta.url).pathname;
 const PROJECT = { groupId: "g1", chiefThreadId: "chief" };
@@ -122,3 +122,23 @@ function quietly(run) {
     console.error = error;
   }
 }
+
+test("without group fields, membership falls back to the ledger and work ids", () => {
+  const all = [
+    { threadId: "chief", title: "Project chat", status: "idle" },
+    { threadId: "a", title: "[w-1] Research", status: "completed", latestRunId: "r1" },
+    { threadId: "m", title: "Started by hand", status: "completed", latestRunId: "r2" },
+    { threadId: "z", title: "Unrelated", status: "completed", latestRunId: "r3" },
+  ];
+  const ledger = emptyLedger({ m: { runId: "r1", itemCount: 0 } });
+  assert.deepEqual(members(PROJECT, ledger, all).map((t) => t.threadId), ["a", "m"]);
+});
+
+test("ack registers a hand-started thread even when groups are off", () => {
+  const home = projectHome();
+  const file = join(home, "nogroups.json");
+  writeFileSync(file, JSON.stringify([{ threadId: "m", title: "Started by hand", status: "completed", latestRunId: "r2", itemCount: 4 }]));
+  main(["ack", home, "m", "--threads", file]);
+  assert.equal(JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.m.runId, "r2");
+  assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 1);
+});

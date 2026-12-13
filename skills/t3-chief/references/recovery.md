@@ -15,6 +15,7 @@ T3 wakes you once, when a thread you launched ends its first run, and even that 
 | `left` | A known thread left the group or disappeared | Note it on its topic page |
 | `launched` | A pending work id now matches a thread title | Nothing; it is recorded |
 | `stalePending` | A pending launch older than 10 minutes with no thread | Search by work id, then ask before relaunching |
+| `groupsVisible: false` | Thread groups are off, so only work-id threads and acked threads are tracked | Mention it once; `ack` a thread the user started by hand to track it |
 
 After handling an item: `chief.mjs ack <home> <thread id> --run <run id> --position <n>`. Duplicate wakes and repeated syncs are then no-ops.
 
@@ -30,6 +31,7 @@ After handling an item: `chief.mjs ack <home> <thread id> --run <run id> --posit
 | --- | --- |
 | Run failed or interrupted, no output | Say it failed, link it, offer a retry. Never assume success. |
 | Report says done, tests fail | Not verified. Say so plainly. |
+| Run cancelled after a server restart | No wake came. Tell the user and offer to send the brief again. |
 | Provider out of quota | Report the reset time. Never switch provider unasked. |
 | Thread cannot read the project home | Pass the needed excerpts in the brief, or ask the user to widen access. |
 | You were away for days | One digest grouped by activity, needs-you first. |

@@ -30,7 +30,7 @@ An activity is a topic page in memory plus the threads it lists. The page holds 
 
 - Check the target's state. A thread waiting on a question refuses sends: surface the question instead.
 - A launch first: `chief.mjs pending <home> add <work id> "<title>"`. If the launch reply is lost, sync matches the work id in the thread title. Retry only when sync shows no such thread.
-- `clientRequestId` dedupes only within this provider session. After `/clear`, a provider switch or a Chief takeover, the work id is the only safe check.
+- `clientRequestId` dedupes only within this thread. After a Chief takeover, the work id is the only safe check.
 
 ## A wrong route
 

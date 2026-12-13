@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
+export const WORK_ID = /\[w-[\w-]+\]/;
 export const STALE_PENDING_MS = 10 * 60 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
@@ -85,8 +86,8 @@ export function home({ positional: [groupId] }) {
 export function sync({ positional: [dir], flags }) {
   const project = loadProject(dir);
   const ledger = loadLedger(dir);
-  const threads = groupThreads(project, flags);
-  const digest = diff(project, ledger, threads, Date.now());
+  const all = loadThreads(project, flags);
+  const digest = { ...diff(project, ledger, members(project, ledger, all), Date.now()), groupsVisible: groupsVisible(all) };
   for (const { workId } of digest.launched) delete ledger.pending[workId];
   if (digest.launched.length > 0) saveLedger(dir, ledger);
   if (!flags.quiet) console.log(JSON.stringify(digest, null, 2));
@@ -96,8 +97,9 @@ export function sync({ positional: [dir], flags }) {
 export function ack({ positional: [dir, threadId], flags }) {
   const project = loadProject(dir);
   const ledger = loadLedger(dir);
-  const threads = groupThreads(project, flags);
-  const targets = flags.all ? threads : threads.filter((thread) => thread.threadId === threadId);
+  const all = loadThreads(project, flags);
+  const threads = members(project, ledger, all);
+  const targets = flags.all ? threads : all.filter((thread) => thread.threadId === threadId);
 
   if (!flags.all && targets.length === 0) {
     if (!threadId) throw new Error("missing thread id or --all");
@@ -166,6 +168,12 @@ export function diff(project, ledger, threads, now) {
   return digest;
 }
 
+export function members(project, ledger, all) {
+  const others = all.filter((thread) => thread.threadId !== project.chiefThreadId);
+  if (groupsVisible(all)) return others.filter((thread) => thread.group?.id === project.groupId);
+  return others.filter((thread) => thread.threadId in ledger.threads || WORK_ID.test(thread.title));
+}
+
 export function lintMemory(memoryDir) {
   const indexPath = join(memoryDir, "index.md");
   if (!existsSync(indexPath)) return [`${indexPath}: missing`];
@@ -198,9 +206,13 @@ function lintEntries(page, text) {
   return problems;
 }
 
-function groupThreads(project, flags) {
-  const all = flags.threads ? readJson(one(flags.threads)) : project.t3Projects.flatMap(listThreads);
-  return all.filter((thread) => thread.group?.id === project.groupId && thread.threadId !== project.chiefThreadId);
+
+function groupsVisible(all) {
+  return all.length === 0 || all.some((thread) => "group" in thread);
+}
+
+function loadThreads(project, flags) {
+  return flags.threads ? readJson(one(flags.threads)) : project.t3Projects.flatMap(listThreads);
 }
 
 function listThreads(t3Project) {

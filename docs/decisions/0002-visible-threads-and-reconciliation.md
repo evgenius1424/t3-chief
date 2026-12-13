@@ -4,13 +4,13 @@ Date: 2026-12-13
 
 ## Context
 
-Reading T3 Code at `pingdotgg/t3code@9c07e7f`:
+Reading T3 Code at `pingdotgg/t3code@9c07e7f`, confirmed by experiment on T3 Code 0.1.16 the same day:
 
-- `notifyOnCompletion` wakes the launcher once, for the launched thread's first run. The wait runs in a detached in-memory fiber that a restart drops, and it gives up after 24 hours.
+- `notifyOnCompletion` wakes the launcher once, for the launched thread's first run. A server restart marks the run cancelled and no notice is sent.
 - `t3_thread_send` never wakes the sender (issue 28180, closed without a fix).
-- `clientRequestId` dedupes only within one provider session.
+- `clientRequestId` dedupes within the calling thread only, so a new Chief cannot rely on it.
 - Thread worktrees do not contain untracked files, and committed files fork per branch.
-- A provider switch or context overflow starts a fresh session without the loaded skill text.
+- After `/clear` a thread forgets a loaded skill, and a skill with `disable-model-invocation` cannot be reloaded by the model itself.
 
 The user wants to see and steer every piece of work at the thread level, in the sidebar, and to talk to the Chief and to threads interchangeably.
 
