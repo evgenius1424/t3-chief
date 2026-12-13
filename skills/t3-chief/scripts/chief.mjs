@@ -212,16 +212,25 @@ export function lintMemory(memoryDir) {
 
 function lintEntries(page, text) {
   const problems = [];
+  const seen = new Map();
+  const dates = [];
   text.split("\n").forEach((line, i) => {
     const entry = line.match(/^- (\d{4}-\d{2}-\d{2}) ([a-z-]+):/);
     if (!entry) return;
     const where = `${page}:${i + 1}`;
-    const kind = entry[2];
+    const [, date, kind] = entry;
     const source = line.match(/\(source: (.+)\)\s*$/);
     if (!ENTRY_KINDS.includes(kind)) problems.push(`${where}: unknown kind "${kind}"`);
-    if (Number.isNaN(Date.parse(entry[1]))) problems.push(`${where}: invalid date ${entry[1]}`);
+    if (Number.isNaN(Date.parse(date))) problems.push(`${where}: invalid date ${date}`);
     if (!source) problems.push(`${where}: no (source: ...) at the end`);
-    else if (USER_ONLY_KINDS.includes(kind) && !/\buser\b/.test(source[1])) problems.push(`${where}: a ${kind} must cite the user's own words`);
+    else if (USER_ONLY_KINDS.includes(kind) && !/#\d+\)*, user$/.test(source[1])) problems.push(`${where}: a ${kind} must cite the user's own message: (source: <thread> #<position>, user)`);
+    const key = line.trim().replace(/\s+/g, " ");
+    if (seen.has(key)) problems.push(`${where}: duplicate of line ${seen.get(key)}`);
+    else seen.set(key, i + 1);
+    for (const [, target] of line.matchAll(/Supersedes (\d{4}-\d{2}-\d{2})/g)) {
+      if (!(target < date && dates.includes(target))) problems.push(`${where}: supersedes ${target}, but no earlier entry on this page has that date`);
+    }
+    dates.push(date);
   });
   return problems;
 }

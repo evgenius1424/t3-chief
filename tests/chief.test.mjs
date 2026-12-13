@@ -76,7 +76,7 @@ test("memory lint checks sources, user-only kinds and the index", () => {
   writeFileSync(join(dir, "orphan.md"), "nothing\n");
   assert.deepEqual(lintMemory(dir), [
     "index.md: broken link gone.md",
-    "design.md:2: a decision must cite the user's own words",
+    "design.md:2: a decision must cite the user's own message: (source: <thread> #<position>, user)",
     "design.md:3: no (source: ...) at the end",
     "design.md:4: unknown kind \"vibe\"",
     "orphan.md: not listed in index.md",
