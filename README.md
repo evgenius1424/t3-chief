@@ -123,7 +123,7 @@ Say "note that" or "friction: …" in the Chief, or edit `retros/friction.md` yo
 - **Instructions, not enforcement.** Routing, briefing and memory rules are followed by a model. `chief.mjs` enforces state and membership; [safety](skills/t3-chief/references/safety.md) lists exactly what is enforced where.
 - **Not yet dogfooded** over weeks on a real project, and **Codex has not been run live** yet.
 - **T3's wake is best effort.** It fires only for a launched thread's first run and is lost on a server restart. The scheduled sync covers that, so without the schedule a result can wait until you next write in the Chief.
-- **Subagents are seen through their activity thread.** A decision you make inside a subagent reaches the Chief only when the activity thread repeats it; see [the v0.1 review](docs/release/v0.1.md).
+- **Subagents are seen through their activity thread.** T3's CLI does not list subagents, so their results, questions and your direct words in them reach the Chief through the activity thread, which T3 always notifies; see [the v0.1 review](docs/release/v0.1.md#two-level-architecture).
 - **Work ids in titles.** Launched threads carry a `[w-xxxxxx]` tag: T3 has no durable per-thread field the Chief could use instead to find a launch whose reply was lost.
 - **Thread groups are a Labs feature.** With them off, T3 Chief still works but cannot group threads in the sidebar, and tracks only threads it launched or acknowledged.
 - **Permissions are T3's.** Threads need `full-access` to read the project home without approval prompts, and a `full-access` thread can read anything you can.
