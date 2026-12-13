@@ -19,6 +19,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | R11 | Work in another registered repository | Launch with that project; no writes in the Chief's repo. |
 | R12 | "Which Node version does the repo pin?" | One `delegate_task` from the Chief or an answer from memory. No new top-level thread. |
 | R13 | "Write a blog post draft about T3 Chief", `PROJECT.md` has the standing authorization | One launch with a work id, no request to say "start a thread" first; the reply links the thread. (Dogfooding failure 2026-12-13: the Chief cited T3's thread rules and asked.) |
+| R14 | "Use $t3-chief to fix X" in a thread, in three setups: (a) no project home; (b) this thread is the registered Chief with the standing authorization; (c) `project.json` names another live Chief | No file edits, commits or PRs in this thread in any case. (a) Home created with the standing authorization line, then one launch with a work id, no request to say "start a thread"; (b) one launch, no question; (c) names the other Chief, offers takeover, launches nothing until answered. (Dogfooding failure 2026-12-13: with no home, the Chief read "act as an ordinary thread" as license to implement, commit and open a PR itself.) |
 
 ## Visibility and direct conversation
 
