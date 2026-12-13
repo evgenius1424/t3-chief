@@ -60,7 +60,7 @@ test("ack records the read position for one thread", () => {
   const home = projectHome();
   main(["ack", home, "a", "--position", "11", "--threads", FIXTURE]);
   const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
-  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", runId: "r2", status: "completed", itemCount: 12, position: 11 });
+  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", workId: null, runId: "r2", status: "completed", itemCount: 12, position: 11 });
 });
 
 test("memory lint checks sources, user-only kinds and the index", () => {

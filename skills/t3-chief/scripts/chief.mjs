@@ -86,8 +86,6 @@ export function sync({ positional: [dir], flags }) {
   const ledger = loadLedger(dir);
   const all = loadThreads(project, flags);
   const digest = { ...diff(project, ledger, members(project, ledger, all), Date.now(), all), groupsVisible: groupsVisible(all) };
-  for (const { workId } of digest.launched) delete ledger.pending[workId];
-  if (digest.launched.length > 0) saveLedger(dir, ledger);
   if (!flags.quiet) console.log(JSON.stringify(digest, null, 2));
   return isEmpty(digest) ? 1 : 0;
 }
@@ -109,8 +107,11 @@ function ackLocked(dir, project, all, threadId, flags) {
   }
   for (const thread of targets) {
     const known = ledger.threads[thread.threadId] ?? {};
+    const workId = known.workId ?? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) ?? null;
+    if (workId) delete ledger.pending[workId];
     ledger.threads[thread.threadId] = {
       title: thread.title,
+      workId,
       runId: one(flags.run) ?? thread.latestRunId ?? null,
       status: thread.status,
       itemCount: thread.itemCount ?? 0,
