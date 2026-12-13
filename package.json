@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Claude Projects-style project chat and activity threads for T3 Code, packaged as installable agent skills.",
+  "description": "A Claude Projects-style project chat for T3 Code: one pinned coordinator, one visible thread per activity, project memory. Installable agent skills.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
