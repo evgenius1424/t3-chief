@@ -11,14 +11,14 @@ An activity is a topic page in memory plus the threads it lists. The page holds 
 | The user's message | Move |
 | --- | --- |
 | A question, an opinion, an idea, "what did we decide" | Answer here from memory and thread state. No agent. |
-| Anything that edits, commits or runs commands, research included | A thread, even when small. Without authorization to start threads, ask. |
+| One bounded question with a short answer: a version, a few files, one search | `delegate_task` from the Chief, then relay the answer. No sidebar row. |
+| Anything that edits or commits, or research the user may steer or continue | A thread, even when small. Without authorization to start threads, ask. |
 | A request for work on a topic with a current thread | `t3_thread_send` to it, mode `queue`. |
 | A correction that invalidates work in progress | Mode `steer`. `restart` or interrupt only when the user says so. |
 | "Tell the X thread to ...", steering on the user's behalf | Forward the user's words verbatim to that thread. |
 | "Try the other approach" | Fork with `t3_thread_transfer`, or a send naming the option. |
 | Work on a topic whose thread is stale, wrong or contaminated | A successor thread, briefed from the topic page, naming its predecessor. |
 | A genuinely new goal | A new thread and a new topic page. |
-| A quick lookup or an independent review nobody will steer | `delegate_task`. |
 | Status | Sync, then answer. No sends. |
 
 ## Ambiguity

@@ -20,12 +20,13 @@ test("a run that ended while the Chief was away stays visible after the user sta
   world.finish("a");
   const [ended] = sync().ended;
   assert.deepEqual([ended.afterOrdinal, ended.latestOrdinal], [1, 3]);
+  ack("a", world.read("a"), 2);
   ack("a", world.read("a"), 3);
   assert.equal(sync().ended.length, 0);
   assert.ok(home);
 });
 
-test("acking only the newest run keeps the skipped one reported", () => {
+test("acking an older run again while a newer one runs keeps both later runs reported", () => {
   const { world, sync, ack } = setup();
   world.add("a");
   world.start("a");
@@ -135,8 +136,9 @@ function* chiefTurn(world, processed, sync, ack, home) {
       const key = `${item.threadId}:${run.ordinal}`;
       processed.set(key, (processed.get(key) ?? 0) + 1);
       through = run.ordinal;
+      ack(item.threadId, read, through);
+      yield;
     }
-    yield;
     ack(item.threadId, read, through);
     const acked = ledgerOf(home).threads[item.threadId];
     for (let ordinal = 1; ordinal <= (acked?.ordinal ?? 0); ordinal++) {

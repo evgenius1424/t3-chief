@@ -4,29 +4,31 @@ T3 wakes you once, when a thread you launched ends its first run, and even that 
 
 ## The sync digest
 
-`chief.mjs sync <home>` prints JSON and exits 0 when something needs you, 1 when nothing does, 2 on error. It never writes: running it as a scheduler gate or twice in a row changes nothing.
+`chief.mjs sync <home>` prints JSON and exits 0 when something new needs you, 1 when nothing does, 2 on error. It never writes: running it as a scheduler gate or twice in a row changes nothing.
 
 | Field | Meaning | What to do |
 | --- | --- | --- |
-| `ended` | Runs ended that the ledger has not processed: every ordinal after `afterOrdinal` up to `latestOrdinal`, including runs the user started by writing in the thread | List them with `t3_thread_read` `runLimit: 50` (`recentRuns`). For each ended run in order, `t3_thread_wait` with its `runId` for `output`. Read items after `afterPosition` for the user's own words |
-| `needsYou` | A thread waits on a question or approval | Tell the user, with the link |
+| `ended` | Ended runs the ledger has not processed, oldest first in `runs` | For each entry in `runs`, in order: `t3_thread_wait` with its `runId` for `output`, process it, then `ack --run <runId>`. Read items after `afterPosition` for the user's own words. If `runs` is `null`, list them with `t3_thread_read` `runLimit: 50` |
+| `needsYou` | A thread waits on a question or approval | Tell the user, with the link, then `ack <thread id>`. `told: true` means you already did; mention it in one line at most |
 | `changed` | New items after the processed position, no new run | Read from `afterPosition`; look for the user's own words |
-| `joined` | A member the ledger does not know, often one the user started | Read it, add it to a topic page |
-| `left` | A known thread left the group or disappeared | Note it on its topic page, then `ack` it to drop it |
+| `joined` | A member the ledger does not know, often one the user started | Read it, add it to a topic page, then `ack` it |
+| `left` | A known thread left the group or disappeared | Note it on its topic page, then `ack` it: that drops it |
 | `launched` | A pending work id now matches a thread title | `ack` the thread; that records the work id and clears the pending entry |
 | `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Never relaunch without the user |
 | `groupsVisible: false` | No listed thread has a group, so only this project's acked threads and own work ids are tracked | Mention it once. `ack` a thread the user started by hand to track it |
 | `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests` | Never settle while any is listed |
 
+A question you already relayed and a stale launch older than 30 minutes stay in the digest but no longer wake the scheduled task, so an unanswered question costs no tokens until something else changes.
+
 ## Acknowledging
 
-`chief.mjs ack <home> <thread id> --run <run id> --ordinal <n> --position <p> --items <k>`
+`chief.mjs ack <home> <thread id> --run <run id> --position <p> --items <k>`
 
-- `--run` and `--ordinal` name the last run you processed, with every earlier one. If a run in between is still running, stop before it.
-- `--position` and `--items` come from the same `t3_thread_read` you processed: its last item's `position` and `thread.itemCount`. Never from a later read.
-- Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed.
+- `--run` is one entry from `runs`. Ack runs one at a time, in order: `ack` refuses to skip a run, and refuses a run that is still running.
+- `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
+- Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed. A thread in another project's group is never registered; acking it drops it.
 - Acks never move backwards, so a stale Chief or a repeated ack changes nothing.
-- `ack <home> --baseline` marks everything listed as processed without reading it. Only at setup, or when the user agrees after a lost ledger.
+- `ack <home> --baseline` marks everything listed as processed without reading it, except runs still running. Only at setup, or when the user agrees after a lost ledger.
 
 ## Order of work and what a crash costs
 

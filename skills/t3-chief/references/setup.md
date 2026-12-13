@@ -26,7 +26,7 @@ What is canonical and what can be rebuilt:
 | `project.json`, `PROJECT.md`, `memory/` | Canonical, in the home's git repo | Restore from git |
 | `index.json` | Cache | Rebuilt from every `project.json` by `init`; `home` scans when it is missing or wrong |
 | `state/ledger.json` | Canonical for what was processed and which launches are pending | `chief.mjs` refuses to run and names `ledger.json.bak`, the previous version. Without either, move it aside: every thread is reported again, nothing is lost, and pending launches must be checked by hand |
-| `state/lock` | Held for milliseconds by a writing `chief.mjs` | Taken over automatically when its process is gone or it is older than 30 s |
+| `state/lock` | Held for milliseconds by a writing `chief.mjs` | Taken over automatically when its process is gone, or after 10 minutes |
 
 ## Activate
 
@@ -39,7 +39,7 @@ What is canonical and what can be rebuilt:
 
 5. Ask the user to set this thread's **Auto-settle behavior → Never**, and pin it with `t3_thread_organize`.
 6. Run `chief.mjs sync <home>` once and `chief.mjs ack <home> --baseline` to take a baseline. Baseline marks everything as processed without reading it, so use it only here.
-7. Set up a scheduled task bound to this thread. It is required, not optional: a send to an existing thread never wakes you, so without it a result waits until the user next writes here (seen in a real project: 1.5 hours). Create it every 15 minutes, with the prompt "$t3-chief Run the sync and relay anything new." The `$t3-chief` prefix reloads the skill if this thread lost it. `schedule_task` cannot set a gate script, so ask the user to add one in the app's scheduled task form: `node <skill>/scripts/chief.mjs sync <home> --quiet`. With it, the task wakes you only when something changed. Until the user adds the gate, every run costs a turn; tell them so. If the user declines the schedule, say plainly that results from follow-up sends arrive only when they write in the Chief.
+7. Set up a scheduled task bound to this thread. It is required, not optional: a send to an existing thread never wakes you, so without it a result waits until the user next writes here (seen in a real project: 1.5 hours). Create it every 15 minutes, with the prompt "$t3-chief Run the sync and relay anything new." The `$t3-chief` prefix reloads the skill if this thread lost it. `schedule_task` cannot set a gate script, so ask the user to add one in the app's scheduled task form: `node <skill>/scripts/chief.mjs sync <home> --quiet`. With it, the task wakes you only when something changed. Until the user adds the gate, every run costs a turn; tell them so. If the user declines the schedule, say plainly that results from follow-up sends arrive only when they write in the Chief. One schedule per project: if this thread already has one, keep it rather than adding another. To turn it off, the user pauses or deletes the task in the app; the Chief then catches up at the next message.
 8. Project threads read the project home from outside their repository. That works in `full-access`. In narrower modes, reading it needs approval, so pass the excerpts a thread needs in its brief.
 
 ## Take over as Chief
@@ -49,5 +49,6 @@ A new or different thread can become Chief, after a compaction gone wrong, a pro
 1. Read `project.json`. If another thread is Chief and is not archived, confirm with the user first.
 2. `chief.mjs init <slug> --chief <this thread id>` updates the pointer and commits it.
 3. Run sync. The ledger already says what was handled, so nothing is relayed twice.
+4. Move the scheduled sync: create it bound to this thread as in Activate step 7, and ask the user to delete the old Chief's task and add the gate to the new one. Until they do, the old task keeps spending a turn in the old thread whenever something changes.
 
-An old Chief that wakes later sees it is no longer named and stands down.
+An old Chief that wakes later sees it is no longer named, says so in one line and stands down.

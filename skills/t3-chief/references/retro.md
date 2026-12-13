@@ -2,11 +2,21 @@
 
 A retro improves the environment the agents work in: checks, tests, tooling, docs and pointers. More prompt text is the last resort.
 
+## Friction log
+
+`retros/friction.md` in the project home is the usage record. Append one entry, then commit, when any of these happens, or when the user says "friction" or "note that":
+
+```
+- 2026-12-20 misroute: Asked "add a test to the parser". Chief sent it to the docs thread. Expected the parser thread. Cost a revert. (<thread link> #12)
+```
+
+Kinds: `misroute`, `over-delegation`, `missed-result`, `duplicate-result`, `memory`, `repeated-question`, `manual-fix`, `tokens`, `thread-layout`, `recovery`, `plain-t3-easier`. Write what was asked, what you did, what was expected and why it mattered, in one line. No transcripts, no secrets. Create the file if it is missing.
+
 ## When
 
 Run one, in a fresh `delegate_task` with the evidence linked, when any of these happens:
 
-- the same kind of failure twice within 14 days
+- the same kind in the friction log twice within 14 days
 - the user corrects a route, or restates something memory already held
 - a result was missed or relayed twice
 - a run cost more than about three times the usual for its kind

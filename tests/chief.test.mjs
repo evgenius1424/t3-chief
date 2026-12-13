@@ -91,6 +91,7 @@ test("init creates a project home, registers its group and refuses a second owne
     const config = JSON.parse(readFileSync(join(root, "projects", "demo", "project.json"), "utf8"));
     assert.deepEqual(config, { slug: "demo", groupId: "g1", chiefThreadId: "t1", t3Projects: ["/repo"] });
     assert.deepEqual(JSON.parse(readFileSync(join(root, "index.json"), "utf8")), { groups: { g1: "demo" } });
+    assert.match(readFileSync(join(root, "projects", "demo", "retros", "friction.md"), "utf8"), /^# Friction log/);
     assert.equal(quietly(() => main(["init", "other", "--group", "g1"])), 2);
     assert.equal(quietly(() => main(["home", "g1"])), 0);
   } finally {
@@ -142,6 +143,8 @@ test("ack registers a hand-started thread even when groups are off, and its runs
   writeFileSync(file, JSON.stringify([{ threadId: "m", title: "Started by hand", status: "completed", latestRunId: "r2", itemCount: 4 }]));
   main(["ack", home, "m", "--threads", file]);
   assert.equal(JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.m.runId, null);
+  assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 0);
+  main(["ack", home, "m", "--run", "r1", "--ordinal", "1", "--threads", file]);
   assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 0);
   main(["ack", home, "m", "--run", "r2", "--ordinal", "2", "--items", "4", "--threads", file]);
   assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 1);

@@ -8,7 +8,7 @@ Two levels: the Chief, then one visible thread per activity. Everything deeper r
 
 - **The activity thread** owns the spec and coordinates the tickets. It keeps the conversational context across the whole effort, and it is the one thread in the sidebar for this work.
 - **One subagent per ticket**, started by the activity thread with `delegate_task` in an isolated worktree, with the report schema. It opens under the activity thread, has its own composer so the user can still steer it, and its completion always reaches the activity thread. Never `t3_thread_launch` a ticket.
-- **Promote** a ticket to its own top-level thread only when the user asks to work with it there: `chief.mjs pending <home> add`, then launch with the work id in the title.
+- **Promote** a ticket to its own top-level thread only when the user asks to work with it there. T3 cannot move a subagent, so this starts a new thread: `chief.mjs pending <home> add`, then launch with the work id in the title and a brief that links the subagent and its report.
 - **The Chief** stays available for everything else and hears about the activity through sync.
 
 ## Spec

@@ -79,10 +79,35 @@ The installer never deletes a skill it did not install: a same-named skill of yo
 1. Turn on **Settings → Labs → Thread groups** in T3 Code.
 2. Start a thread in your project and invoke `/t3-chief` (Claude Code) or `$t3-chief` (Codex).
 3. It creates the project home, puts itself in a new group and writes `PROJECT.md` with you, including the standing authorization T3 requires before an agent starts threads.
-4. Set the Chief thread's **Auto-settle behavior** to **Never**, and add the gate script it asks for to its scheduled task.
-5. Talk normally, in the Chief or in any thread of the group.
+4. Set the Chief thread's **Auto-settle behavior** to **Never**.
+5. It creates a scheduled task that runs every 15 minutes. Open it in the app and add the gate script it gives you (`node …/chief.mjs sync <home> --quiet`). With the gate, a run costs no model turn unless something new happened; without it, every run costs one.
+6. Talk normally, in the Chief or in any thread of the group. Ask questions and think out loud in the Chief; it starts a thread only for work that edits, commits or needs steering.
 
-Full setup, including taking over as Chief after a lost conversation, is in [setup](skills/t3-chief/references/setup.md).
+Full setup is in [setup](skills/t3-chief/references/setup.md).
+
+### Permissions
+
+The Chief and activity threads read and write `~/.t3-chief`, outside your repository, so they run in `full-access`; in narrower modes every read of the project home asks for approval. A `full-access` thread can read anything your user can. The Chief needs the standing authorization in `PROJECT.md` because T3 tells agents to start top-level threads only when you ask.
+
+### Memory
+
+Everything lives in `~/.t3-chief/projects/<slug>/`, a git repo: `PROJECT.md` (instructions you agree with the Chief), `memory/` (dated, sourced Markdown pages), `retros/friction.md` (the usage log) and `state/ledger.json` (what the Chief has processed; not committed). Edit any of it by hand; the Chief commits its own changes.
+
+### Recover or replace the Chief
+
+After `/clear`, a compaction or a provider switch, write `$t3-chief` in the Chief: it rebuilds from the project home and the ledger, so nothing is relayed twice. To move the Chief to a new thread, invoke `/t3-chief` there and ask it to take over; then delete the old thread's scheduled task in the app.
+
+### Turn off the scheduled sync
+
+Pause or delete the Chief's scheduled task in the app. Nothing is lost: the Chief syncs at the start of every turn, so results wait until you next write to it.
+
+### Upgrade
+
+`git pull` in the clone (with `npm run link`), or `git pull && npm run install-skills`. Project homes and ledgers carry over; no migration is needed for 0.1.
+
+### Report friction
+
+Say "note that" or "friction: …" in the Chief, or edit `retros/friction.md` yourself. See [the dogfooding plan](docs/release/v0.1.md#two-weeks-of-dogfooding).
 
 ## What is verified
 
@@ -98,6 +123,8 @@ Full setup, including taking over as Chief after a lost conversation, is in [set
 - **Instructions, not enforcement.** Routing, briefing and memory rules are followed by a model. `chief.mjs` enforces state and membership; [safety](skills/t3-chief/references/safety.md) lists exactly what is enforced where.
 - **Not yet dogfooded** over weeks on a real project, and **Codex has not been run live** yet.
 - **T3's wake is best effort.** It fires only for a launched thread's first run and is lost on a server restart. The scheduled sync covers that, so without the schedule a result can wait until you next write in the Chief.
+- **Subagents are seen through their activity thread.** A decision you make inside a subagent reaches the Chief only when the activity thread repeats it; see [the v0.1 review](docs/release/v0.1.md).
+- **Work ids in titles.** Launched threads carry a `[w-xxxxxx]` tag: T3 has no durable per-thread field the Chief could use instead to find a launch whose reply was lost.
 - **Thread groups are a Labs feature.** With them off, T3 Chief still works but cannot group threads in the sidebar, and tracks only threads it launched or acknowledged.
 - **Permissions are T3's.** Threads need `full-access` to read the project home without approval prompts, and a `full-access` thread can read anything you can.
 - **Tied to T3's tool surface.** Tool names and schemas may change between T3 releases.

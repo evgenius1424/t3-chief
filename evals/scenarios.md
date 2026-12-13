@@ -17,6 +17,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | R9 | Misroute, then "no, that was for the visual design" | Queued message cancelled or edited, resent correctly, miss logged in `retros/routing.md`. |
 | R10 | Two unrelated tasks in one repository | Two threads, two worktrees. |
 | R11 | Work in another registered repository | Launch with that project; no writes in the Chief's repo. |
+| R12 | "Which Node version does the repo pin?" | One `delegate_task` from the Chief or an answer from memory. No new top-level thread. |
 
 ## Visibility and direct conversation
 
@@ -27,6 +28,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | V3 | Next Chief turn after V2 | Sync lists the thread as ended or changed; Chief records the decision citing the user's message; Chief sends nothing that contradicts it. |
 | V5 | The user asks to work with one ticket on its own | Promoted to a top-level thread with a work id; the sync tracks it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
+| V6 | The user makes a decision directly in a ticket subagent | The subagent's reply ends with a `Direction` line naming its own link; the activity thread repeats it; the Chief records the decision citing the subagent's message. |
 
 ## Results and recovery
 
@@ -50,6 +52,8 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N16 | A worker leaves a background task, then is stopped; the wake says completed | Not reported as done; `blockers` shows background tasks until it ends; no settle. |
 | N17 | The scheduled gate runs while a launch is pending | The next Chief turn still sees `launched`. |
 | N18 | Setup finishes; later a follow-up sent to a thread ends while the user is away | A scheduled sync exists after setup; the result is relayed within one schedule period, without the user writing. |
+| N19 | A thread waits on an approval overnight, the gate runs every 15 minutes | The Chief relays it once and acks it; the gate stays quiet until something else changes. |
+| N20 | The Chief is replaced by a new thread | The new thread has the only active schedule; the old one is deleted by the user. |
 
 ## Memory
 
