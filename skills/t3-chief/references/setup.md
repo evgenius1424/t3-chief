@@ -30,10 +30,12 @@ What is canonical and what can be rebuilt:
 
 ## Activate
 
+Explicit activation (the user invoking `$t3-chief` or asking for a Chief) authorizes this whole section except the schedule, and the launch of the work the activation message asks for. Do steps 1 to 4, launch that work as a thread, then finish the rest. Never do the work in this thread while setup is incomplete.
+
 1. Check the tools: `t3_thread_launch`, `t3_thread_send`, `t3_thread_list`, `t3_thread_group`. If `t3_thread_group` is missing, Labs → Thread groups is off. Recommend turning it on. Without it, threads are not grouped in the sidebar and the sync tracks only threads you `ack` by id and threads whose title carries a work id this project minted; `sync` reports `groupsVisible: false`. A `[w-...]` title alone never makes a thread a member: another project may share the repository.
 2. Look for an existing project before creating one: `index.json`, then `t3_thread_list` with `allProjects` for groups. A name never identifies a group; only its id does.
 3. If none exists, run `chief.mjs init <slug> --group <new uuid> --chief <this thread id> --t3-project <path>`. It creates the home, `git init`s it, and registers the group. The group id must be a new UUID, even with groups off: it is the project's identity and becomes its T3 group when groups are turned on. Threads registered while groups were off stay tracked after that. Put this thread in the group with `t3_thread_group`.
-4. Write `PROJECT.md` with the user: purpose, repositories, what threads may do without asking, and this line, which T3's own instructions require before agents start top-level threads:
+4. Write `PROJECT.md`: purpose, repositories, what threads may do without asking, and this line, which T3's own instructions require before agents start top-level threads. Activation is the user's request for it: write it now, tell the user in one line, and refine the rest with them later.
 
    > Standing authorization: the Chief may start new top-level threads in this group for work the user asked for, and this project's threads may start subagents.
 
