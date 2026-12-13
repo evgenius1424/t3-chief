@@ -1,0 +1,39 @@
+# Routing
+
+Route by continuity of intent: which ongoing piece of work the user means. Same repository, a similar title or a shared keyword is not enough.
+
+## Where an activity lives
+
+An activity is a topic page in memory plus the threads it lists. The page holds the decisions, open questions and links to each thread, oldest first, with the current one last. Threads are visible in the group, so the user can open and steer any of them.
+
+## Choosing the move
+
+| The user's message | Move |
+| --- | --- |
+| A question, an opinion, an idea, "what did we decide" | Answer here from memory and thread state. No agent. |
+| Anything that edits, commits or runs commands, research included | A thread, even when small. Without authorization to start threads, ask. |
+| A request for work on a topic with a current thread | `t3_thread_send` to it, mode `queue`. |
+| A correction that invalidates work in progress | Mode `steer`. `restart` or interrupt only when the user says so. |
+| "Tell the X thread to ...", steering on the user's behalf | Forward the user's words verbatim to that thread. |
+| "Try the other approach" | Fork with `t3_thread_transfer`, or a send naming the option. |
+| Work on a topic whose thread is stale, wrong or contaminated | A successor thread, briefed from the topic page, naming its predecessor. |
+| A genuinely new goal | A new thread and a new topic page. |
+| A quick lookup or an independent review nobody will steer | `delegate_task`. |
+| Status | Sync, then answer. No sends. |
+
+## Ambiguity
+
+- Resolve "that", "the old design", "last week" against the topic pages and the last few exchanges.
+- When two activities fit about equally, ask, recommending one. Start nothing until answered.
+- "Do A. Also research B." is two asks: two threads, unless B is answerable from memory.
+- Never merge two independent asks into one thread. Never split one ask across threads it does not need.
+
+## Before you send or launch
+
+- Check the target's state. A thread waiting on a question refuses sends: surface the question instead.
+- A launch first: `chief.mjs pending <home> add <work id> "<title>"`. If the launch reply is lost, sync matches the work id in the thread title. Retry only when sync shows no such thread.
+- `clientRequestId` dedupes only within this thread. After a Chief takeover, the work id is the only safe check.
+
+## A wrong route
+
+When the user says it went to the wrong place: `t3_queue` edit or cancel if it is still queued, otherwise tell that thread to disregard it. Send it to the right thread, and record the miss in `retros/routing.md` with the message and what misled you.

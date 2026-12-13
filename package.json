@@ -1,0 +1,20 @@
+{
+  "name": "t3-chief",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude Projects-style project chat and activity threads for T3 Code, packaged as installable agent skills.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node scripts/check-skills.mjs && bash -n scripts/install.sh && node --test tests/*.test.mjs",
+    "link": "bash scripts/install.sh --link",
+    "install-skills": "bash scripts/install.sh",
+    "uninstall": "bash scripts/install.sh --uninstall"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
+  }
+}
