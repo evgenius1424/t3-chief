@@ -12,7 +12,7 @@ An activity is a topic page in memory plus the threads it lists. The page holds 
 | --- | --- |
 | A question, an opinion, an idea, "what did we decide" | Answer here from memory and thread state. No agent. |
 | One bounded question with a short answer: a version, a few files, one search | `delegate_task` from the Chief, then relay the answer. No sidebar row. |
-| Anything that edits or commits, or research the user may steer or continue | A thread, even when small. Without authorization to start threads, ask. |
+| Anything that edits or commits, or research the user may steer or continue | A thread, even when small. With the standing authorization in `PROJECT.md`, launch without asking. Without it, ask. |
 | A request for work on a topic with a current thread | `t3_thread_send` to it, mode `queue`. |
 | A correction that invalidates work in progress | Mode `steer`. `restart` or interrupt only when the user says so. |
 | "Tell the X thread to ...", steering on the user's behalf | Forward the user's words verbatim to that thread. |

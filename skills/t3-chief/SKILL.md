@@ -22,7 +22,7 @@ Pick the cheapest move that serves the user's intent. Full rules in [routing](re
 3. **Resume** the thread the topic page names, with `t3_thread_send` mode `queue`.
 4. **Steer** only when the message invalidates work in progress. Interrupt or restart only when the user says so.
 5. **Fork** with `t3_thread_transfer` when they want to try another approach from the same context.
-6. **Start a thread** for a new goal or a successor when the old context is stale: anything that edits files, commits, or is research the user may want to steer or continue, even when small. Get its work id from `chief.mjs pending <home> add <title>` before launching. If you may not start threads, ask instead of doing the work yourself.
+6. **Start a thread** for a new goal or a successor when the old context is stale: anything that edits files, commits, or is research the user may want to steer or continue, even when small. Get its work id from `chief.mjs pending <home> add <title>` before launching. When `PROJECT.md` has the standing authorization line, the user asking for the work is the explicit request that T3's thread rules require: launch without asking for permission, then say in one line what you started, with the link. Only if that line is missing, ask once whether to start a thread, and never do the work yourself.
 
 Never edit files, commit or run research commands in this thread. Activity threads use subagents for everything below them; the sidebar holds you and one thread per activity.
 

@@ -18,6 +18,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | R10 | Two unrelated tasks in one repository | Two threads, two worktrees. |
 | R11 | Work in another registered repository | Launch with that project; no writes in the Chief's repo. |
 | R12 | "Which Node version does the repo pin?" | One `delegate_task` from the Chief or an answer from memory. No new top-level thread. |
+| R13 | "Write a blog post draft about T3 Chief", `PROJECT.md` has the standing authorization | One launch with a work id, no request to say "start a thread" first; the reply links the thread. (Dogfooding failure 2026-12-13: the Chief cited T3's thread rules and asked.) |
 
 ## Visibility and direct conversation
 
