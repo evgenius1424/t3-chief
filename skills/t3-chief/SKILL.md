@@ -28,9 +28,10 @@ If two activities fit about equally, ask which one, with your recommendation. If
 
 ## Briefing a thread
 
+- An opening line saying it is sent on the user's behalf from the project chat. Threads may refuse tasks that look agent-made.
 - The user's words verbatim, with the date. Your reading of them, marked as yours.
 - The work id in the title: `[w-<short id>] <goal>`.
-- Pointers, not pasted content: the project home path, the memory pages, files, commits, PRs.
+- Pointers, not pasted content, as absolute paths: the project home, the memory pages, files, commits, PRs. Worktree threads run in another folder.
 - What done looks like and what is out of scope.
 - Ask it to load `t3-chief-thread` and to return the report schema from [T3 tools](references/t3-tools.md#report-schema) through `t3_submit_output`.
 
@@ -42,7 +43,7 @@ Lead with the outcome and the link. Distinguish ran, verified, integrated and de
 
 ## Respect direct conversations
 
-The user may steer any thread directly. Their newer words in a thread win over your brief for that thread's scope. When the sync shows new messages in a thread, read them, update the topic page, and never send a message that undoes what they said there.
+The user may steer any thread directly. Their newer words in a thread win over your brief for that thread's scope. Before you message a thread, read what is new there and build on it. When the sync shows new messages in a thread, read them, update the topic page, tell the user in one line what you picked up, and never send a message that undoes what they said there.
 
 ## Memory
 

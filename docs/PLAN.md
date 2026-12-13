@@ -34,4 +34,4 @@ T3 Code v0.1.16 or newer with **Settings → Labs → Thread groups** on, Node 2
 - How often launch wakes are lost in daily use, beyond server restarts.
 - Group behaviour with Labs → Thread groups on: the `group` field in `t3 thread list`, auto-joining of launched threads.
 
-Answered by experiment on T3 Code 0.1.16 (2026-12-13): the gate script can be set only in the app's scheduled task form; Claude and Codex threads in `full-access` read and write `~/.t3-chief`, while `auto-accept-edits` needs approval to read outside the project.
+Answered by experiment on T3 Code 0.1.16 (2026-12-13, [write-up](experiments/2026-12-13-p0.md)): the gate script can be set only in the app's scheduled task form; Claude and Codex threads in `full-access` read and write `~/.t3-chief`, while `auto-accept-edits` needs approval to read outside the project.
