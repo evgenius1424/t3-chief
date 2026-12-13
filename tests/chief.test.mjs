@@ -58,6 +58,7 @@ test("sync, ack and a second sync go quiet once everything is handled", () => {
 
 test("ack records the read position for one thread", () => {
   const home = projectHome();
+  main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", FIXTURE]);
   main(["ack", home, "a", "--run", "r2", "--ordinal", "2", "--position", "11", "--items", "12", "--threads", FIXTURE]);
   const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
   assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", workId: null, runId: "r2", ordinal: 2, position: 11, itemCount: 12 });

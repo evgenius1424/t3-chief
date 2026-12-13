@@ -9,22 +9,22 @@ T3 wakes you once, when a thread you launched ends its first run, and even that 
 | Field | Meaning | What to do |
 | --- | --- | --- |
 | `ended` | Ended runs the ledger has not processed, oldest first in `runs` | For each entry in `runs`, in order: `t3_thread_wait` with its `runId` for `output`, process it, then `ack --run <runId>`. Read items after `afterPosition` for the user's own words. If `runs` is `null`, list them with `t3_thread_read` `runLimit: 50` |
-| `needsYou` | A thread waits on a question or approval | Tell the user, with the link, then `ack <thread id>`. `told: true` means you already did; mention it in one line at most |
+| `needsYou` | A thread waits on a question or approval | Tell the user, with the link, then `ack <thread id> --question <question>`, passing the item's `question` field. `told: true` means you already did; mention it in one line at most |
 | `changed` | New items after the processed position, no new run | Read from `afterPosition`; look for the user's own words |
 | `joined` | A member the ledger does not know, often one the user started | Read it, add it to a topic page, then `ack` it |
 | `left` | A known thread left the group or disappeared | Note it on its topic page, then `ack` it: that drops it |
 | `launched` | A pending work id now matches a thread title | `ack` the thread; that records the work id and clears the pending entry |
-| `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Never relaunch without the user |
+| `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Once you have told the user, `pending <home> told <work id>`. Never relaunch without the user |
 | `groupsVisible: false` | No listed thread has a group, so only this project's acked threads and own work ids are tracked | Mention it once. `ack` a thread the user started by hand to track it |
 | `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests` | Never settle while any is listed |
 
-A question you already relayed and a stale launch older than 30 minutes stay in the digest but no longer wake the scheduled task, so an unanswered question costs no tokens until something else changes.
+A question you relayed and a stale launch you warned about stay in the digest with `told: true` but no longer wake the scheduled task, so they cost no tokens until something else changes. A run ack never marks a question as told: only `--question` with the mark you relayed does, so a question that arrives after your read still wakes you.
 
 ## Acknowledging
 
 `chief.mjs ack <home> <thread id> --run <run id> --position <p> --items <k>`
 
-- `--run` is one entry from `runs`. Ack runs one at a time, in order: `ack` refuses to skip a run, and refuses a run that is still running.
+- `--run` is one entry from `runs`. Ack runs one at a time, in order, from run 1 for a thread the ledger has not seen: `ack` refuses to skip a run, a run that is still running, a run of another thread, a run the thread does not have yet, and an `--ordinal` without `--run` or that disagrees with the run id. A refused ack changes nothing.
 - `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
 - Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed. A thread in another project's group is never registered; acking it drops it.
 - Acks never move backwards, so a stale Chief or a repeated ack changes nothing.

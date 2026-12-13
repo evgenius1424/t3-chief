@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { main } from "../skills/t3-chief/scripts/chief.mjs";
 
-const FAKE = new URL("./fixtures/fake-t3.mjs", import.meta.url).pathname;
+const FAKE = fileURLToPath(new URL("./fixtures/fake-t3.mjs", import.meta.url));
+const CHIEF = fileURLToPath(new URL("../skills/t3-chief/scripts/chief.mjs", import.meta.url));
 
 test("sync asks t3 thread show for the run count only of threads with a new run", () => {
   const { home, dir, calls } = fake([
@@ -32,6 +35,55 @@ test("a failing t3 call stops the sync instead of reporting a guess", () => {
     assert.equal(code, 2);
   } finally {
     process.env.T3_BIN = FAKE;
+  }
+});
+
+test("a run that starts between thread list and thread show is never acked by the baseline", () => {
+  const run = (n) => `run:thread:a:ordinal:${n}`;
+  const { home, dir } = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: run(1), runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
+  writeFileSync(join(dir, "show.json"), JSON.stringify([{ threadId: "a", title: "A", status: "running", latestRunId: run(2), runCount: 2, itemCount: 3, group: { id: "g1", name: "p" } }]));
+  assert.equal(main(["ack", home, "--baseline"]), 0);
+  writeFileSync(join(dir, "threads.json"), JSON.stringify([{ threadId: "a", title: "A", status: "completed", latestRunId: run(2), runCount: 2, itemCount: 4, group: { id: "g1", name: "p" } }]));
+  const digest = JSON.parse(printed(() => main(["sync", home])));
+  assert.deepEqual(digest.ended.map((t) => t.runs), [[{ ordinal: 2, runId: run(2) }]]);
+});
+
+test("when run ids carry no ordinal, the run count comes with the status and run id of the same thread show", () => {
+  const { home, dir } = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
+  writeFileSync(join(dir, "show.json"), JSON.stringify([{ threadId: "a", title: "A", status: "running", latestRunId: "ra2", runCount: 2, itemCount: 3, group: { id: "g1", name: "p" } }]));
+  assert.equal(main(["ack", home, "--baseline"]), 0);
+  const known = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.a;
+  assert.deepEqual([known.ordinal, known.runId], [1, null]);
+});
+
+test("a hung t3 call times out and stops the sync", () => {
+  const { home, dir } = fake([]);
+  writeFileSync(join(dir, "hang"), "");
+  process.env.T3_CHIEF_T3_TIMEOUT_MS = "300";
+  try {
+    const started = Date.now();
+    assert.equal(printed(() => main(["sync", home])), "");
+    assert.ok(Date.now() - started < 10_000);
+  } finally {
+    delete process.env.T3_CHIEF_T3_TIMEOUT_MS;
+  }
+});
+
+test("a thread list larger than a megabyte is read whole", () => {
+  const threads = Array.from({ length: 1500 }, (_, i) => ({ threadId: `t${i}`, title: "x".repeat(1000), status: "idle", itemCount: 0, group: { id: "g9", name: "other" } }));
+  const { home } = fake(threads);
+  assert.equal(main(["sync", home, "--quiet"]), 1);
+});
+
+test("the CLI runs from a path with spaces and through the symlink that a linked install creates", () => {
+  const dir = mkdtempSync(join(tmpdir(), "chief cli "));
+  mkdirSync(join(dir, "skill dir", "scripts"), { recursive: true });
+  copyFileSync(CHIEF, join(dir, "skill dir", "scripts", "chief.mjs"));
+  symlinkSync(join(dir, "skill dir"), join(dir, "linked skill"));
+  for (const script of [join(dir, "skill dir", "scripts", "chief.mjs"), join(dir, "linked skill", "scripts", "chief.mjs")]) {
+    const result = spawnSync(process.execPath, [script], { encoding: "utf8" });
+    assert.equal(result.status, 2, script);
+    assert.match(result.stderr, /^usage:/, script);
   }
 });
 
