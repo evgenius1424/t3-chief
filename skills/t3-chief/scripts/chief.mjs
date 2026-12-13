@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
 export const WORK_ID = /\[w-[\w-]+\]/;
 export const STALE_PENDING_MS = 10 * 60 * 1000;
+export const LOCK_STALE_MS = 30 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
 
@@ -43,44 +44,41 @@ export function init({ positional: [slug], flags }) {
   if (!slug || !/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("slug must be lowercase letters, digits and dashes");
   const root = chiefRoot();
   const dir = join(root, "projects", slug);
-  mkdirSync(join(dir, "memory"), { recursive: true });
-  mkdirSync(join(dir, "state"), { recursive: true });
+  withLock(join(root, "lock"), () => {
+    const configPath = join(dir, "project.json");
+    const config = existsSync(configPath) ? readJson(configPath) : { slug, groupId: null, chiefThreadId: null, t3Projects: [] };
+    const groupId = flags.group ? one(flags.group) : config.groupId;
+    const owner = groupId && ownersOf(root, groupId).find((other) => other !== slug);
+    if (owner) throw new Error(`group ${groupId} already belongs to project ${owner}`);
 
-  const configPath = join(dir, "project.json");
-  const config = existsSync(configPath) ? readJson(configPath) : { slug, groupId: null, chiefThreadId: null, t3Projects: [] };
-  if (flags.group) config.groupId = one(flags.group);
-  if (flags.chief) config.chiefThreadId = one(flags.chief);
-  for (const project of flags["t3-project"] ?? []) {
-    if (!config.t3Projects.includes(project)) config.t3Projects.push(project);
-  }
-  writeJson(configPath, config);
-
-  writeIfMissing(join(dir, ".gitignore"), "state/\n");
-  writeIfMissing(join(dir, "PROJECT.md"), projectTemplate(slug));
-  writeIfMissing(join(dir, "memory", "index.md"), "# Memory index\n");
-
-  if (config.groupId) {
-    const indexPath = join(root, "index.json");
-    const index = existsSync(indexPath) ? readJson(indexPath) : { groups: {} };
-    const owner = index.groups[config.groupId];
-    if (owner && owner !== slug) throw new Error(`group ${config.groupId} already belongs to project ${owner}`);
-    index.groups[config.groupId] = slug;
-    writeJson(indexPath, index);
-  }
-
+    mkdirSync(join(dir, "memory"), { recursive: true });
+    mkdirSync(join(dir, "state"), { recursive: true });
+    config.groupId = groupId;
+    if (flags.chief) config.chiefThreadId = one(flags.chief);
+    for (const project of flags["t3-project"] ?? []) {
+      if (!config.t3Projects.includes(project)) config.t3Projects.push(project);
+    }
+    writeJson(configPath, config);
+    writeIfMissing(join(dir, ".gitignore"), "state/\n");
+    writeIfMissing(join(dir, "PROJECT.md"), projectTemplate(slug));
+    writeIfMissing(join(dir, "memory", "index.md"), "# Memory index\n");
+    writeJson(join(root, "index.json"), { groups: scanGroups(root) });
+  });
   commit(dir, `Update project ${slug}`);
   console.log(dir);
 }
 
 export function home({ positional: [groupId] }) {
   if (!groupId) throw new Error("missing group id");
-  const indexPath = join(chiefRoot(), "index.json");
-  const slug = existsSync(indexPath) ? readJson(indexPath).groups[groupId] : undefined;
-  if (!slug) {
+  const root = chiefRoot();
+  const cached = readJsonOr(join(root, "index.json"), {}).groups?.[groupId];
+  const owners = cached && readJsonOr(join(root, "projects", cached, "project.json"), {}).groupId === groupId ? [cached] : ownersOf(root, groupId);
+  if (owners.length > 1) throw new Error(`group ${groupId} is claimed by projects ${owners.join(", ")}; fix their project.json by hand`);
+  if (owners.length === 0) {
     console.error(`no T3 Chief project for group ${groupId}`);
     return 1;
   }
-  console.log(join(chiefRoot(), "projects", slug));
+  console.log(join(root, "projects", owners[0]));
 }
 
 export function sync({ positional: [dir], flags }) {
@@ -96,8 +94,12 @@ export function sync({ positional: [dir], flags }) {
 
 export function ack({ positional: [dir, threadId], flags }) {
   const project = loadProject(dir);
-  const ledger = loadLedger(dir);
   const all = loadThreads(project, flags);
+  withLock(lockPath(dir), () => ackLocked(dir, project, all, threadId, flags));
+}
+
+function ackLocked(dir, project, all, threadId, flags) {
+  const ledger = loadLedger(dir);
   const threads = members(project, ledger, all);
   const targets = flags.all ? threads : all.filter((thread) => thread.threadId === threadId);
 
@@ -125,9 +127,11 @@ export function ack({ positional: [dir, threadId], flags }) {
 export function pending({ positional: [dir, action, workId, ...title] }) {
   if (action !== "add" || !workId || title.length === 0) throw new Error("usage: pending <home> add <work id> <title>");
   loadProject(dir);
-  const ledger = loadLedger(dir);
-  ledger.pending[workId] = { title: title.join(" "), createdAt: new Date().toISOString() };
-  saveLedger(dir, ledger);
+  withLock(lockPath(dir), () => {
+    const ledger = loadLedger(dir);
+    ledger.pending[workId] = { title: title.join(" "), createdAt: new Date().toISOString() };
+    saveLedger(dir, ledger);
+  });
 }
 
 export function lint({ positional: [dir] }) {
@@ -253,12 +257,93 @@ function loadProject(dir) {
 
 function loadLedger(dir) {
   const path = join(dir, "state", "ledger.json");
-  return existsSync(path) ? { threads: {}, pending: {}, ...readJson(path) } : { version: 1, threads: {}, pending: {} };
+  if (!existsSync(path)) return { version: 1, threads: {}, pending: {} };
+  return { threads: {}, pending: {}, ...readJson(path, `Restore ${path}.bak, or move the file aside: every thread is then reported again and pending launches must be checked by hand.`) };
 }
 
 function saveLedger(dir, ledger) {
-  mkdirSync(join(dir, "state"), { recursive: true });
-  writeJson(join(dir, "state", "ledger.json"), { version: 1, ...ledger });
+  writeJson(join(dir, "state", "ledger.json"), { version: 1, ...ledger }, { backup: true });
+}
+
+function lockPath(dir) {
+  return join(dir, "state", "lock");
+}
+
+function withLock(path, body) {
+  const deadline = Date.now() + Number(process.env.T3_CHIEF_LOCK_WAIT_MS ?? 10_000);
+  mkdirSync(dirname(path), { recursive: true });
+  while (!tryLock(path)) {
+    if (Date.now() > deadline) throw new Error(`${path} is held by another chief.mjs; if none is running, delete the file`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  try {
+    return body();
+  } finally {
+    rmSync(path, { force: true });
+  }
+}
+
+function tryLock(path) {
+  try {
+    const fd = openSync(path, "wx");
+    writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    closeSync(fd);
+    return true;
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    return releaseIfStale(path) && false;
+  }
+}
+
+function releaseIfStale(path) {
+  let holder;
+  try {
+    holder = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return true;
+    holder = { pid: null, at: statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
+  }
+  const age = Date.now() - holder.at;
+  const stale = holder.pid === null ? age > 1000 : age > LOCK_STALE_MS || !isAlive(holder.pid);
+  if (!stale) return false;
+  const aside = `${path}.stale-${process.pid}-${Date.now()}`;
+  try {
+    renameSync(path, aside);
+    rmSync(aside, { force: true });
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return true;
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+function ownersOf(root, groupId) {
+  return Object.entries(scanProjects(root)).filter(([, config]) => config.groupId === groupId).map(([slug]) => slug);
+}
+
+function scanGroups(root) {
+  const groups = {};
+  for (const [slug, config] of Object.entries(scanProjects(root))) if (config.groupId) groups[config.groupId] = slug;
+  return groups;
+}
+
+function scanProjects(root) {
+  const dir = join(root, "projects");
+  if (!existsSync(dir)) return {};
+  const projects = {};
+  for (const slug of readdirSync(dir)) {
+    const config = readJsonOr(join(dir, slug, "project.json"), null);
+    if (config) projects[slug] = config;
+  }
+  return projects;
 }
 
 function commit(dir, message) {
@@ -309,13 +394,35 @@ function one(value) {
   return Array.isArray(value) ? value.at(-1) : value === true ? undefined : value;
 }
 
-function readJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
+function readJson(path, hint = "") {
+  const text = readFileSync(path, "utf8");
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${path} is not valid JSON (${error.message}). ${hint}`.trim());
+  }
 }
 
-function writeJson(path, value) {
+function readJsonOr(path, fallback) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(path, value, { backup = false } = {}) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  const temp = `${path}.${process.pid}.tmp`;
+  const fd = openSync(temp, "w");
+  try {
+    writeSync(fd, `${JSON.stringify(value, null, 2)}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  if (backup && existsSync(path)) copyFileSync(path, `${path}.bak`);
+  renameSync(temp, path);
 }
 
 function writeIfMissing(path, text) {
