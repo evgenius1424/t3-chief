@@ -15,6 +15,7 @@ Claude Projects in T3 Code: one pinned project chat where you think and hand off
 | Shared memory | `memory/` in the project home, a git repo, dated and sourced entries |
 | Project instructions | `PROJECT.md`, read by every thread |
 | Decision cards | Questions surfaced from `needsUser` and `waitingForInput` |
+| Threads resolve when done, reopen on demand | The Chief settles finished threads; you reopen one by writing in it |
 
 ## Phases
 
@@ -32,6 +33,7 @@ T3 Code v0.1.16 or newer with **Settings → Labs → Thread groups** on, Node 2
 
 - Which providers you use day to day.
 - How often launch wakes are lost in daily use, beyond server restarts.
+- Whether writing in a settled thread unsettles it, and whether `t3 thread list` still returns settled threads.
 - Group behaviour with Labs → Thread groups on: the `group` field in `t3 thread list`, auto-joining of launched threads.
 
 Answered by experiment on T3 Code 0.1.16 (2026-12-13, [write-up](experiments/2026-12-13-p0.md)): the gate script can be set only in the app's scheduled task form; Claude and Codex threads in `full-access` read and write `~/.t3-chief`, while `auto-accept-edits` needs approval to read outside the project.

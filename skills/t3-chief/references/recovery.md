@@ -25,6 +25,17 @@ After handling an item: `chief.mjs ack <home> <thread id> --run <run id> --posit
 - `status: completed` means the run ended. It does not mean verified. Check the evidence: which checks ran, which passed, which did not run.
 - Keep the states apart: ran, verified, integrated, delivered. A result that was never integrated stays on the topic page as open.
 
+## Settling
+
+The user does not settle threads by hand. Settle one with `t3_thread_organize` when all of these hold:
+
+- Its newest report says done, and the result is verified and integrated or delivered.
+- `needsUser` is empty and it has no pending question, approval, queued message or background task.
+- The user has not written in it since that report.
+- You have relayed the result to the user. Say "settled" in that relay.
+
+Never settle the Chief, a pinned thread, or a thread whose result is open. Never archive. A settled thread keeps its history; writing in it reopens it, and the next sync shows it under `changed`. Do not settle it again until a new report says done.
+
 ## Failure cases
 
 | Case | Response |
