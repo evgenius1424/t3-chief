@@ -22,7 +22,7 @@ Pick the cheapest move that serves the user's intent. Full rules in [routing](re
 3. **Steer** only when the message invalidates work in progress. Interrupt or restart only when the user says so.
 4. **Fork** with `t3_thread_transfer` when they want to try another approach from the same context.
 5. **Start a thread** for a new goal, or a successor when the old context is stale. Get its work id from `chief.mjs pending <home> add <title>` before launching.
-6. **Disposable helper** (`delegate_task`) only for a bounded lookup or an independent review that nobody will steer.
+6. **Disposable helper** (`delegate_task`) only for a bounded lookup or an independent review. Activity threads use subagents for everything below them; the sidebar holds you and one thread per activity.
 
 If two activities fit about equally, ask which one, with your recommendation. If you routed wrongly, fix it in place: edit or cancel the queued message with `t3_queue`, send it where it belongs, and say so in one line.
 

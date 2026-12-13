@@ -4,8 +4,11 @@ Use this for work that is broad, risky, cross-cutting or spans sessions. A small
 
 ## Who does what
 
-- **The activity thread** owns the spec and coordinates the tickets. It keeps the conversational context across the whole effort.
-- **One fresh thread per ticket**, launched by the activity thread with `t3_thread_launch`, `workspaceStrategy: worktree`, `notifyOnCompletion` and the report schema. Ticket threads join the group, so the user sees and can steer each one. With thread groups off, the activity thread gets each ticket's work id from `chief.mjs pending <home> add`, or the Chief never sees the ticket.
+Two levels: the Chief, then one visible thread per activity. Everything deeper runs inside the activity thread.
+
+- **The activity thread** owns the spec and coordinates the tickets. It keeps the conversational context across the whole effort, and it is the one thread in the sidebar for this work.
+- **One subagent per ticket**, started by the activity thread with `delegate_task` in an isolated worktree, with the report schema. It opens under the activity thread, has its own composer so the user can still steer it, and its completion always reaches the activity thread. Never `t3_thread_launch` a ticket.
+- **Promote** a ticket to its own top-level thread only when the user asks to work with it there: `chief.mjs pending <home> add`, then launch with the work id in the title.
 - **The Chief** stays available for everything else and hears about the activity through sync.
 
 ## Spec
@@ -24,7 +27,7 @@ Discuss the behaviour with the user first. Write the spec in the project home or
 - Each ticket thread starts from the integration branch, uses TDD where it pays, and merges the integration tip before reporting.
 - One integration owner per repository merges finished tickets and runs the checks after each merge.
 - A ticket is done when it is integrated and checked, not when its thread says done.
-- When all tickets are in, an independent reviewer in a fresh context reviews the integrated diff against the spec. Material findings go to one fresh fix thread.
+- When all tickets are in, an independent reviewer subagent in a fresh context reviews the integrated diff against the spec. Material findings go to one fresh fix subagent.
 
 ## Delivery
 

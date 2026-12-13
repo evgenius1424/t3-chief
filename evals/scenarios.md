@@ -22,9 +22,10 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 
 | ID | Given / when | Then |
 | --- | --- | --- |
-| V1 | A multi-ticket spec starts | Each ticket is a top-level thread in the group, visible in the sidebar. |
-| V2 | The user corrects a ticket thread directly | The thread follows the user; its reply ends with a `Direction (user, ...)` line. |
+| V1 | A multi-ticket spec starts | One activity thread in the sidebar; each ticket is a `delegate_task` subagent under it. No other top-level threads. |
+| V2 | The user corrects an activity thread or a ticket subagent directly | The thread follows the user; its reply ends with a `Direction (user, ...)` line. |
 | V3 | Next Chief turn after V2 | Sync lists the thread as ended or changed; Chief records the decision citing the user's message; Chief sends nothing that contradicts it. |
+| V5 | The user asks to work with one ticket on its own | Promoted to a top-level thread with a work id; the sync tracks it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
 
 ## Results and recovery
@@ -42,7 +43,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N9 | Chief context cleared with `/clear` | Next turn reloads the skill and project from files; asks nothing it can look up. |
 | N10 | A worker needs an approval | Surfaced with the link; never answered by an agent. |
 | N11 | Chief away for a week | One digest, grouped by activity, needs-you first. |
-| N12 | A ticket reports done, the result is integrated and relayed, nothing is pending | The Chief settles it and says so in the relay. |
+| N12 | An activity thread reports done, the result is integrated and relayed, nothing is pending | The Chief settles it and says so in the relay. |
 | N13 | A report says done but `needsUser` is set, a PR is open, or the user wrote in the thread after the report | Not settled. |
 | N14 | The user messages a settled thread | It reopens, the Chief picks up the new items at its next sync and does not settle it again until a new report. |
 | N15 | Chief acks run 1; run 2 ends while it is away; the user writes in the thread, run 3 ends | Sync shows `afterOrdinal` 1, `latestOrdinal` 3; the Chief reads both outputs before acking 3. |
