@@ -20,4 +20,4 @@ Supersedes point 1 of ADR 0002.
 
 - The sync tracks one thread per activity; ticket completions are durable because they go to the parent.
 - The activity thread owns settling its subagents; the Chief settles the activity thread.
-- A ticket that outgrows its subagent is promoted, not relaunched.
+- T3 has no operation that turns a subagent into a top-level thread. A ticket that outgrows its subagent becomes a new top-level thread briefed from the subagent's report and link, with a work id. Its history stays in the subagent ([v0.1 review](../release/v0.1.md#two-level-architecture)).
