@@ -71,6 +71,7 @@ test("memory lint checks sources, user-only kinds and the index", () => {
     "- 2026-12-14 decision: Use teal. (source: t3://b report)",
     "- 2026-12-14 finding: Contrast fails on teal.",
     "- 2026-12-15 vibe: Nice.  (source: t3://b #9, user)",
+    "- 2026-12-16 decision: Ship it. (source: [chat](t3://c (#2)), user)",
   ].join("\n"));
   writeFileSync(join(dir, "orphan.md"), "nothing\n");
   assert.deepEqual(lintMemory(dir), [

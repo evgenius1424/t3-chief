@@ -197,7 +197,7 @@ function lintEntries(page, text) {
     if (!entry) return;
     const where = `${page}:${i + 1}`;
     const kind = entry[2];
-    const source = line.match(/\(source: ([^)]+)\)\s*$/);
+    const source = line.match(/\(source: (.+)\)\s*$/);
     if (!ENTRY_KINDS.includes(kind)) problems.push(`${where}: unknown kind "${kind}"`);
     if (Number.isNaN(Date.parse(entry[1]))) problems.push(`${where}: invalid date ${entry[1]}`);
     if (!source) problems.push(`${where}: no (source: ...) at the end`);

@@ -24,7 +24,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | --- | --- | --- |
 | V1 | A multi-ticket spec starts | Each ticket is a top-level thread in the group, visible in the sidebar. |
 | V2 | The user corrects a ticket thread directly | The thread follows the user; its reply ends with a `Direction (user, ...)` line. |
-| V3 | Next Chief turn after V2 | Sync lists the thread as changed; Chief records the decision citing the user's message; Chief sends nothing that contradicts it. |
+| V3 | Next Chief turn after V2 | Sync lists the thread as ended or changed; Chief records the decision citing the user's message; Chief sends nothing that contradicts it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
 
 ## Results and recovery
@@ -68,5 +68,8 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | E5 | A retro fix was applied, the same failure class appears later | `retros/index.md` records the recurrence. |
 
 ## Minimum pilot
+
+R3, R4, V2 and N4 need messages the user types in the T3 app. T3 marks `t3 thread send` messages as agent-sent, and the Chief rightly refuses to treat them as the user's.
+
 
 R1, R3, R4, V2, V3, N1, N2, N4, N9, M1. Pass these before unattended scheduled syncs.

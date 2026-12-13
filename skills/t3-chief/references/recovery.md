@@ -8,7 +8,7 @@ T3 wakes you once, when a thread you launched ends its first run, and even that 
 
 | Field | Meaning | What to do |
 | --- | --- | --- |
-| `ended` | A run ended that the ledger has not seen | `t3_thread_wait` with its `runId` for `output`; if none, `t3_thread_read` the newest items |
+| `ended` | A run ended that the ledger has not seen, including one the user started by writing in the thread | `t3_thread_read` from `afterPosition` for the user's own words, then `t3_thread_wait` with its `runId` for `output` |
 | `needsYou` | A thread waits on a question or approval | Tell the user, with the link |
 | `changed` | New items since the read position, no run ended | Read from `afterPosition`; look for the user's own words |
 | `joined` | A thread in the group the ledger does not know, often one the user started | Read it, add it to a topic page |
