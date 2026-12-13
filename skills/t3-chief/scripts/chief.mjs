@@ -7,17 +7,20 @@ import { basename, dirname, join, resolve } from "node:path";
 
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
 export const STALE_PENDING_MS = 10 * 60 * 1000;
-export const LOCK_STALE_MS = 30 * 1000;
+export const STALE_PENDING_NEWS_MS = 30 * 60 * 1000;
+export const LOCK_ABANDONED_MS = 10 * 60 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
 export const USER_SOURCES = ["web", "mobile"];
 export const GROUP_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
+export const FRICTION_TEMPLATE = "# Friction log\n\nOne entry per real problem: date, kind, what was asked, what Chief did, what was expected, why it mattered, the thread link.\n";
+
 const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
   chief.mjs home <group id>
   chief.mjs sync <home> [--threads <file>] [--quiet]
-  chief.mjs ack <home> (<thread id> [--run <run id> --ordinal <n>] [--position <n>] [--items <n>] | --baseline) [--threads <file>]
+  chief.mjs ack <home> (<thread id> [--run <run id> [--ordinal <n>]] [--position <n>] [--items <n>] | --baseline) [--threads <file>]
   chief.mjs pending <home> (add <title> | drop <work id>)
   chief.mjs classify [<t3_thread_read result file>]
   chief.mjs lint <home>`;
@@ -66,6 +69,8 @@ export function init({ positional: [slug], flags }) {
     writeIfMissing(join(dir, ".gitignore"), "state/\n");
     writeIfMissing(join(dir, "PROJECT.md"), projectTemplate(slug));
     writeIfMissing(join(dir, "memory", "index.md"), "# Memory index\n");
+    mkdirSync(join(dir, "retros"), { recursive: true });
+    writeIfMissing(join(dir, "retros", "friction.md"), FRICTION_TEMPLATE);
     writeJson(join(root, "index.json"), { groups: scanGroups(root) });
   });
   commit(dir, `Update project ${slug}`);
@@ -92,32 +97,39 @@ export function sync({ positional: [dir], flags }) {
   const threads = withRunCounts(members(project, ledger, all), ledger, flags);
   const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all) };
   if (!flags.quiet) console.log(JSON.stringify(digest, null, 2));
-  return isEmpty(digest) ? 1 : 0;
+  return hasNews(digest) ? 0 : 1;
 }
 
 export function ack({ positional: [dir, threadId], flags }) {
   const project = loadProject(dir);
   if (flags.all) throw new Error("--all is gone: ack each thread after processing it, or use --baseline at setup");
   if (!threadId && !flags.baseline) throw new Error("missing thread id or --baseline");
-  if (flags.run && !flags.ordinal) throw new Error("--run needs --ordinal, from t3_thread_read recentRuns");
   const all = loadThreads(project, flags);
+  const runId = one(flags.run) ?? null;
   const mark = {
-    runId: one(flags.run) ?? null,
-    ordinal: count(flags, "ordinal"),
+    runId,
+    ordinal: count(flags, "ordinal") ?? ordinalOf(runId),
     position: count(flags, "position"),
     items: count(flags, "items"),
   };
+  if (runId && mark.ordinal === null) throw new Error("--run needs --ordinal, from t3_thread_read recentRuns");
   withLock(lockPath(dir), () => {
     const ledger = loadLedger(dir);
     if (flags.baseline) {
       for (const thread of withRunCounts(members(project, ledger, all), ledger, flags, true)) {
-        const ordinal = thread.runCount ?? 0;
-        record(ledger, thread, { runId: thread.latestRunId ?? null, ordinal, position: null, items: thread.itemCount ?? 0 }, project.groupId);
+        const ended = isQuiet(thread);
+        const ordinal = Math.max(0, (thread.runCount ?? 0) - (ended ? 0 : 1));
+        record(ledger, thread, { runId: ended ? thread.latestRunId ?? null : null, ordinal, position: null, items: thread.itemCount ?? 0 }, project.groupId);
       }
     } else {
       const thread = all.find((candidate) => candidate.threadId === threadId);
-      if (thread) record(ledger, thread, mark, project.groupId);
-      else delete ledger.threads[threadId];
+      if (!thread || (thread.group && thread.group.id !== project.groupId)) {
+        if (thread) console.error(`${threadId} is in another group: not tracked by this project`);
+        delete ledger.threads[threadId];
+      } else {
+        checkMark(thread, ledger.threads[threadId], mark);
+        record(ledger, thread, mark, project.groupId);
+      }
     }
     saveLedger(dir, ledger);
   });
@@ -166,13 +178,13 @@ export function diff(project, ledger, threads, now, all = threads) {
     live.add(thread.threadId);
     const summary = summarize(thread);
     const known = ledger.threads[thread.threadId];
-    if (thread.waitingForInput) digest.needsYou.push(summary);
+    if (thread.waitingForInput) digest.needsYou.push({ ...summary, told: known?.waitingSeen === waitingMark(thread) });
     if (!known) {
       digest.joined.push(summary);
       continue;
     }
     if (hasUnprocessedRun(thread, known)) {
-      digest.ended.push({ ...summary, afterRunId: known.runId ?? null, afterOrdinal: known.ordinal ?? null, latestOrdinal: thread.runCount ?? null, afterPosition: known.position ?? null });
+      digest.ended.push({ ...summary, afterOrdinal: known.ordinal ?? 0, latestOrdinal: thread.runCount ?? null, runs: endedRuns(thread, known), afterPosition: known.position ?? null });
     } else if (isQuiet(thread) && (thread.itemCount ?? 0) > (known.itemCount ?? 0)) digest.changed.push({ ...summary, afterPosition: known.position });
   }
 
@@ -183,7 +195,7 @@ export function diff(project, ledger, threads, now, all = threads) {
   for (const [workId, entry] of Object.entries(ledger.pending)) {
     const match = all.find((thread) => thread.title.includes(`[${workId}]`) && (!thread.group || thread.group.id === project.groupId));
     if (match) digest.launched.push({ workId, threadId: match.threadId, link: match.link });
-    else if (now - Date.parse(entry.createdAt) > STALE_PENDING_MS) digest.stalePending.push({ workId, ...entry });
+    else if (now - Date.parse(entry.createdAt) > STALE_PENDING_MS) digest.stalePending.push({ workId, ...entry, new: now - Date.parse(entry.createdAt) <= STALE_PENDING_NEWS_MS });
   }
   return digest;
 }
@@ -194,6 +206,21 @@ export function members(project, ledger, all) {
   const registered = (thread) => thread.threadId in ledger.threads || workIds.some((id) => thread.title.includes(`[${id}]`));
   if (!groupsVisible(all)) return others.filter(registered);
   return others.filter((thread) => thread.group?.id === project.groupId || (!thread.group && registered(thread)));
+}
+
+export function withLock(path, body) {
+  const deadline = Date.now() + Number(process.env.T3_CHIEF_LOCK_WAIT_MS ?? 10_000);
+  const token = `${process.pid}-${randomBytes(6).toString("hex")}`;
+  mkdirSync(dirname(path), { recursive: true });
+  while (!tryLock(path, token)) {
+    if (Date.now() > deadline) throw new Error(`${path} is held by another chief.mjs; if none is running, delete the file`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  try {
+    return body();
+  } finally {
+    if (readJsonOr(path, {}).token === token) rmSync(path, { force: true });
+  }
 }
 
 export function lintMemory(memoryDir) {
@@ -251,7 +278,28 @@ function record(ledger, thread, mark, groupId) {
     ordinal: newer ? mark.ordinal : known.ordinal ?? 0,
     position: highest(known.position, mark.position),
     itemCount: highest(known.itemCount, mark.items) ?? 0,
+    waitingSeen: thread.waitingForInput ? waitingMark(thread) : undefined,
   };
+}
+
+function checkMark(thread, known, mark) {
+  if (mark.runId && mark.runId === thread.latestRunId && !isQuiet(thread)) throw new Error(`run ${mark.ordinal} of ${thread.threadId} is still running: ack it after it ends`);
+  const next = (known?.ordinal ?? 0) + 1;
+  if (known && mark.ordinal !== null && mark.ordinal > next) throw new Error(`run ${next} of ${thread.threadId} is not processed yet: process and ack runs in order, starting with ${next}`);
+}
+
+function endedRuns(thread, known) {
+  const latest = ordinalOf(thread.latestRunId);
+  if (latest === null || latest !== thread.runCount) return null;
+  const last = TERMINAL.has(thread.status) ? latest : latest - 1;
+  const runs = [];
+  for (let ordinal = (known.ordinal ?? 0) + 1; ordinal <= last; ordinal++) runs.push({ ordinal, runId: thread.latestRunId.replace(/\d+$/, String(ordinal)) });
+  return runs;
+}
+
+function ordinalOf(runId) {
+  const match = runId?.match(/:ordinal:(\d+)$/);
+  return match ? Number(match[1]) : null;
 }
 
 function hasUnprocessedRun(thread, known) {
@@ -343,8 +391,13 @@ function isQuiet(thread) {
   return thread.status === "idle" || TERMINAL.has(thread.status);
 }
 
-function isEmpty(digest) {
-  return ["ended", "needsYou", "changed", "joined", "left", "launched", "stalePending"].every((key) => digest[key].length === 0);
+function hasNews(digest) {
+  const fresh = ["ended", "changed", "joined", "left", "launched"].some((key) => digest[key].length > 0);
+  return fresh || digest.needsYou.some((item) => !item.told) || digest.stalePending.some((item) => item.new);
+}
+
+function waitingMark(thread) {
+  return thread.updatedAt ?? "unknown";
 }
 
 function loadProject(dir) {
@@ -370,24 +423,10 @@ function lockPath(dir) {
   return join(dir, "state", "lock");
 }
 
-function withLock(path, body) {
-  const deadline = Date.now() + Number(process.env.T3_CHIEF_LOCK_WAIT_MS ?? 10_000);
-  mkdirSync(dirname(path), { recursive: true });
-  while (!tryLock(path)) {
-    if (Date.now() > deadline) throw new Error(`${path} is held by another chief.mjs; if none is running, delete the file`);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-  }
-  try {
-    return body();
-  } finally {
-    rmSync(path, { force: true });
-  }
-}
-
-function tryLock(path) {
+function tryLock(path, token) {
   try {
     const fd = openSync(path, "wx");
-    writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), token }));
     closeSync(fd);
     return true;
   } catch (error) {
@@ -405,7 +444,7 @@ function releaseIfStale(path) {
     holder = { pid: null, at: statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
   }
   const age = Date.now() - holder.at;
-  const stale = holder.pid === null ? age > 1000 : age > LOCK_STALE_MS || !isAlive(holder.pid);
+  const stale = holder.pid === null ? age > 1000 : !isAlive(holder.pid) || age > LOCK_ABANDONED_MS;
   if (!stale) return false;
   const aside = `${path}.stale-${process.pid}-${Date.now()}`;
   try {

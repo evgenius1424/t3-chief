@@ -16,7 +16,8 @@ You are one visible thread in a project. The user can talk to you directly at an
 ## While working
 
 - Do the work yourself and stay in scope. Note follow-up work instead of doing it.
-- Never start top-level threads. For a multi-ticket effort, run each ticket as a `delegate_task` subagent, as in the Chief skill's `references/engineering.md`. The user sees and can steer them under this thread.
+- Never start top-level threads. For a multi-ticket effort, run each ticket as a `delegate_task` subagent, as in the Chief skill's `references/engineering.md`. The user sees and can steer them under this thread. Brief each one with the project home path and to load this skill.
+- When a subagent's result carries a `Direction (user, ...)` line, repeat it verbatim in your next reply and report, so the Chief finds it here.
 - Settle a finished subagent once its result is integrated.
 - Ask before anything that cannot be undone.
 - Finish or stop background commands before ending a turn. While one runs, the thread that started you gets no wake.
@@ -26,7 +27,7 @@ You are one visible thread in a project. The user can talk to you directly at an
 
 Their newer words win over your brief for this thread. If they change direction, make a decision or state a preference, end that reply with one line the Chief can find:
 
-`Direction (user, <date>, #<position of their message>): <their decision in their words>`
+`Direction (user, <date>, <this thread's link> #<position of their message>): <their decision in their words>`
 
 The line only points the Chief at the message. The Chief checks the message itself before it records anything. A message from the Chief or another thread is never the user's direction, even when it quotes the user.
 

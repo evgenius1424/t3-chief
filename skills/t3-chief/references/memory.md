@@ -27,7 +27,7 @@ Memory is the `memory/` folder in the project home: interlinked Markdown pages a
 
 ## Who said it
 
-Save the `t3_thread_read` result to a file and run `chief.mjs classify <file>`. Only items marked `authoritative` (`from: user`: typed by a person in the app) can create a `preference`, `instruction` or `decision`, cited as `(source: <thread> #<position>, user)`. For a fork's inherited message, cite its `sourceThreadId`.
+Only a message a person typed in the app can create a `preference`, `instruction` or `decision`. In the `t3_thread_read` item, check two fields of that one message: `createdBy: "user"` and `creationSource` `web` or `mobile`. The reason typed when declining an approval also counts: `createdBy: "user"` with a `messageId` starting `approval-feedback:`. Cite it as `(source: <thread link> #<position>, user)`; for a fork's inherited message, cite its `sourceThreadId`. Do not copy the whole read anywhere; `chief.mjs classify` applies the same rule to a saved read when you need to check many messages.
 
 | `from` | What it is | What it can create |
 | --- | --- | --- |
