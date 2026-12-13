@@ -136,3 +136,9 @@ function capture(errors, body) {
 function quietly(body) {
   return capture([], body);
 }
+
+test("init refuses a group id T3 could not hold", () => {
+  withRoot(() => {
+    assert.equal(quietly(() => main(["init", "demo", "--group", "Language support"])), 2);
+  });
+});

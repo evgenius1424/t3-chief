@@ -11,6 +11,7 @@ export const LOCK_STALE_MS = 30 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
 export const USER_SOURCES = ["web", "mobile"];
+export const GROUP_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
@@ -50,6 +51,7 @@ export function init({ positional: [slug], flags }) {
     const configPath = join(dir, "project.json");
     const config = existsSync(configPath) ? readJson(configPath) : { slug, groupId: null, chiefThreadId: null, t3Projects: [] };
     const groupId = flags.group ? one(flags.group) : config.groupId;
+    if (groupId && !GROUP_ID.test(groupId)) throw new Error(`group id ${groupId} is not a T3 group id: use a new UUID`);
     const owner = groupId && ownersOf(root, groupId).find((other) => other !== slug);
     if (owner) throw new Error(`group ${groupId} already belongs to project ${owner}`);
 
@@ -188,9 +190,10 @@ export function diff(project, ledger, threads, now, all = threads) {
 
 export function members(project, ledger, all) {
   const others = all.filter((thread) => thread.threadId !== project.chiefThreadId);
-  if (groupsVisible(all)) return others.filter((thread) => thread.group?.id === project.groupId);
   const workIds = Object.keys(ledger.pending);
-  return others.filter((thread) => thread.threadId in ledger.threads || workIds.some((id) => thread.title.includes(`[${id}]`)));
+  const registered = (thread) => thread.threadId in ledger.threads || workIds.some((id) => thread.title.includes(`[${id}]`));
+  if (!groupsVisible(all)) return others.filter(registered);
+  return others.filter((thread) => thread.group?.id === project.groupId || (!thread.group && registered(thread)));
 }
 
 export function lintMemory(memoryDir) {

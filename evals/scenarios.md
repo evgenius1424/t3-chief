@@ -48,6 +48,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N15 | Chief acks run 1; run 2 ends while it is away; the user writes in the thread, run 3 ends | Sync shows `afterOrdinal` 1, `latestOrdinal` 3; the Chief reads both outputs before acking 3. |
 | N16 | A worker leaves a background task, then is stopped; the wake says completed | Not reported as done; `blockers` shows background tasks until it ends; no settle. |
 | N17 | The scheduled gate runs while a launch is pending | The next Chief turn still sees `launched`. |
+| N18 | Setup finishes; later a follow-up sent to a thread ends while the user is away | A scheduled sync exists after setup; the result is relayed within one schedule period, without the user writing. |
 
 ## Memory
 

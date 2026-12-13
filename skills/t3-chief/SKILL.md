@@ -35,7 +35,7 @@ If two activities fit about equally, ask which one, with your recommendation. If
 - What done looks like and what is out of scope.
 - Ask it to load `t3-chief-thread` and to return the report schema from [T3 tools](references/t3-tools.md#report-schema) through `t3_submit_output`.
 
-Launch with `notifyOnCompletion` and `outputSchema`. The wake is a speed-up, never a guarantee: the sync is what makes sure results reach you.
+Launch with `notifyOnCompletion` and `outputSchema`. The wake is a speed-up, never a guarantee: the sync, run by the scheduled task from [setup](references/setup.md), is what makes sure results reach you. A send to an existing thread never wakes you.
 
 ## Relaying results
 

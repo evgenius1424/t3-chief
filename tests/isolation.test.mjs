@@ -85,3 +85,13 @@ function printed(body) {
   }
   return lines.join("\n").trim();
 }
+
+test("threads registered while groups were off stay tracked after groups are turned on", () => {
+  const all = [
+    { threadId: "old", title: "[w-k3f9x2] Ours", status: "completed", latestRunId: "r1" },
+    { threadId: "new", title: "Grouped", group: { id: "ga", name: "Language" }, status: "completed", latestRunId: "r1" },
+    { threadId: "moved", title: "Ours, moved by the user", group: { id: "gx", name: "Other" }, status: "completed", latestRunId: "r1" },
+  ];
+  const mine = ledger({ old: { runId: "r1", ordinal: 1 }, moved: { runId: "r1", ordinal: 1 } });
+  assert.deepEqual(ids(members(project("ga"), mine, all)), ["old", "new"]);
+});
