@@ -101,9 +101,9 @@ export function ack({ positional: [dir, threadId], flags }) {
   const all = loadThreads(project, flags);
   const mark = {
     runId: one(flags.run) ?? null,
-    ordinal: flags.ordinal ? Number(one(flags.ordinal)) : null,
-    position: flags.position ? Number(one(flags.position)) : null,
-    items: flags.items ? Number(one(flags.items)) : null,
+    ordinal: count(flags, "ordinal"),
+    position: count(flags, "position"),
+    items: count(flags, "items"),
   };
   withLock(lockPath(dir), () => {
     const ledger = loadLedger(dir);
@@ -171,8 +171,7 @@ export function diff(project, ledger, threads, now, all = threads) {
     }
     if (hasUnprocessedRun(thread, known)) {
       digest.ended.push({ ...summary, afterRunId: known.runId ?? null, afterOrdinal: known.ordinal ?? null, latestOrdinal: thread.runCount ?? null, afterPosition: known.position ?? null });
-    }
-    else if (isQuiet(thread) && (thread.itemCount ?? 0) > (known.itemCount ?? 0)) digest.changed.push({ ...summary, afterPosition: known.position });
+    } else if (isQuiet(thread) && (thread.itemCount ?? 0) > (known.itemCount ?? 0)) digest.changed.push({ ...summary, afterPosition: known.position });
   }
 
   for (const [threadId, known] of Object.entries(ledger.threads)) {
@@ -485,6 +484,13 @@ function parseArgs(args) {
     flags[key] = value === true ? true : [...(flags[key] ?? []), value];
   }
   return { positional, flags };
+}
+
+function count(flags, name) {
+  if (!flags[name]) return null;
+  const value = Number(one(flags[name]));
+  if (!Number.isInteger(value) || value < -1) throw new Error(`--${name} must be a whole number`);
+  return value;
 }
 
 function one(value) {
