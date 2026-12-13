@@ -1,0 +1,82 @@
+{
+ "thread": {
+  "threadId": "thread:project:f64eaf64-fdfd-4f0f-81a4-6c797a8e0b43:6fd59e74-fb52-4779-849c-66bf9aa51c88",
+  "projectId": "f64eaf64-fdfd-4f0f-81a4-6c797a8e0b43",
+  "title": "pr3 scheduled probe",
+  "link": "[pr3 scheduled probe](t3-thread://v2/a15fe24d-49d2-43c9-8059-fb997ef83beb/thread:project:f64eaf64-fdfd-4f0f-81a4-6c797a8e0b43:6fd59e74-fb52-4779-849c-66bf9aa51c88)",
+  "createdBy": "user",
+  "creationSource": "web",
+  "status": "completed",
+  "latestRunId": "run:thread:thread%3Aproject%3Af64eaf64-fdfd-4f0f-81a4-6c797a8e0b43%3A6fd59e74-fb52-4779-849c-66bf9aa51c88:ordinal:1",
+  "activeRunId": null,
+  "providerInstanceId": "claudeAgent",
+  "model": "claude-haiku-5-5",
+  "runtimeMode": "full-access",
+  "interactionMode": "default",
+  "linkedPullRequest": null,
+  "titleRegeneration": null,
+  "branch": "main",
+  "worktreePath": null,
+  "parentThreadId": null,
+  "relationshipToParent": null,
+  "runCount": 1,
+  "itemCount": 9,
+  "pendingRequestCount": 0,
+  "archived": false,
+  "settled": false,
+  "settledAt": null,
+  "snoozed": false,
+  "snoozedUntil": null,
+  "createdAt": "2026-12-13T14:09:04.270Z",
+  "updatedAt": "2026-12-13T14:09:05.786Z"
+ },
+ "recentRuns": [
+  {
+   "runId": "run:thread:thread%3Aproject%3Af64eaf64-fdfd-4f0f-81a4-6c797a8e0b43%3A6fd59e74-fb52-4779-849c-66bf9aa51c88:ordinal:1",
+   "ordinal": 1,
+   "status": "completed",
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "executedModel": "claude-haiku-5-5",
+   "requestedAt": "2026-12-13T14:09:04.270Z",
+   "startedAt": "2026-12-13T14:09:04.287Z",
+   "completedAt": "2026-12-13T14:09:05.780Z"
+  }
+ ],
+ "items": [
+  {
+   "position": 0,
+   "visibility": "local",
+   "sourceThreadId": "thread:project:f64eaf64-fdfd-4f0f-81a4-6c797a8e0b43:6fd59e74-fb52-4779-849c-66bf9aa51c88",
+   "itemId": "turn-item:message:scheduled-task-message%3Ascheduled-task%3A0c447c66-3562-4f27-bae3-71d068437cff%3A1797170943996%3Ascheduled",
+   "runId": "run:thread:thread%3Aproject%3Af64eaf64-fdfd-4f0f-81a4-6c797a8e0b43%3A6fd59e74-fb52-4779-849c-66bf9aa51c88:ordinal:1",
+   "messageId": "scheduled-task-message:scheduled-task:0c447c66-3562-4f27-bae3-71d068437cff:1797170943996:scheduled",
+   "createdBy": "user",
+   "creationSource": "web",
+   "type": "user_message",
+   "status": "completed",
+   "title": null,
+   "text": "Reply with exactly the word: scheduled. Do not run any tools.",
+   "textTruncated": false,
+   "updatedAt": "2026-12-13T14:09:04.270Z"
+  },
+  {
+   "position": 2,
+   "visibility": "local",
+   "sourceThreadId": "thread:project:f64eaf64-fdfd-4f0f-81a4-6c797a8e0b43:6fd59e74-fb52-4779-849c-66bf9aa51c88",
+   "itemId": "turn-item:provider:claudeAgent:native-item:msg_011ChyrgM1LrbBLVSdXMb9Eo%3Atext%3A0",
+   "runId": "run:thread:thread%3Aproject%3Af64eaf64-fdfd-4f0f-81a4-6c797a8e0b43%3A6fd59e74-fb52-4779-849c-66bf9aa51c88:ordinal:1",
+   "messageId": "message:provider:claudeAgent:native-item:msg_011ChyrgM1LrbBLVSdXMb9Eo%3Atext%3A0",
+   "createdBy": "agent",
+   "creationSource": "provider",
+   "type": "assistant_message",
+   "status": "completed",
+   "title": null,
+   "text": "scheduled",
+   "textTruncated": false,
+   "updatedAt": "2026-12-13T14:09:05.733Z"
+  }
+ ],
+ "nextPosition": 2,
+ "hasMore": false
+}

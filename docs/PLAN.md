@@ -2,7 +2,7 @@
 
 ## Goal
 
-Claude Projects in T3 Code: one pinned project chat where you think and hand off work, visible threads you can also talk to directly, and a memory that keeps what the project learned. Local files, any provider, nothing forked. See [ADR 0001](decisions/0001-skill-first.md) and [ADR 0002](decisions/0002-visible-threads-and-reconciliation.md).
+Claude Projects in T3 Code: one pinned project chat where you think and hand off work, visible threads you can also talk to directly, and a memory that keeps what the project learned. Local files, any provider, nothing forked. See [ADR 0001](decisions/0001-skill-first.md), [ADR 0002](decisions/0002-visible-threads-and-reconciliation.md) and [ADR 0003](decisions/0003-correctness-boundaries.md).
 
 ## Feature map
 
@@ -11,7 +11,7 @@ Claude Projects in T3 Code: one pinned project chat where you think and hand off
 | Project | A project home in `~/.t3-chief/projects/<slug>/` plus a T3 thread group |
 | Project chat | The thread named as Chief in `project.json`, running `t3-chief` |
 | Threads you can open and steer | Top-level grouped threads running `t3-chief-thread`, ticket threads included |
-| The coordinator learns what happened | `chief.mjs sync` diffs `t3 thread list` against a ledger; launch wakes only speed it up |
+| The coordinator learns what happened | `chief.mjs sync` diffs `t3 thread list` against a ledger of processed runs and positions; launch wakes only speed it up |
 | Shared memory | `memory/` in the project home, a git repo, dated and sourced entries |
 | Project instructions | `PROJECT.md`, read by every thread |
 | Decision cards | Questions surfaced from `needsUser` and `waitingForInput` |

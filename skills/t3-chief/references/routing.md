@@ -31,8 +31,10 @@ An activity is a topic page in memory plus the threads it lists. The page holds 
 ## Before you send or launch
 
 - Check the target's state. A thread waiting on a question refuses sends: surface the question instead.
-- A launch first: `chief.mjs pending <home> add <work id> "<title>"`. If the launch reply is lost, sync matches the work id in the thread title. Retry only when sync shows no such thread.
-- `clientRequestId` dedupes only within this thread. After a Chief takeover, the work id is the only safe check.
+- A launch first: `chief.mjs pending <home> add "<title>"` prints a fresh work id. Put it in the title, `[w-xxxxxx] <goal>`, and pass it as `clientRequestId` too.
+- A launch is uncertain until sync reports it as `launched` and you ack it. If the reply was lost or you crashed, retry the same call with the same `clientRequestId` from this thread first: T3 returns the existing thread. Otherwise wait for sync.
+- `stalePending` means no listed thread carries the id. It may have been renamed, moved to another T3 project, or never created. Search with `t3_thread_search` for the id and the goal. If found, ack it by id. If not, ask the user before launching again, then `pending drop` the old id.
+- `clientRequestId` dedupes only within the MCP session T3 issued to the calling thread, a random id. It survived `/clear` in testing, but nothing promises it survives a server restart or provider switch, and another Chief never shares it. The work id in the title is the check that survives all of these. Do not remove it from titles until T3 offers a durable place for it.
 
 ## A wrong route
 

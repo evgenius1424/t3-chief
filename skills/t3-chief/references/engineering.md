@@ -5,7 +5,7 @@ Use this for work that is broad, risky, cross-cutting or spans sessions. A small
 ## Who does what
 
 - **The activity thread** owns the spec and coordinates the tickets. It keeps the conversational context across the whole effort.
-- **One fresh thread per ticket**, launched by the activity thread with `t3_thread_launch`, `workspaceStrategy: worktree`, `notifyOnCompletion` and the report schema. Ticket threads join the group, so the user sees and can steer each one.
+- **One fresh thread per ticket**, launched by the activity thread with `t3_thread_launch`, `workspaceStrategy: worktree`, `notifyOnCompletion` and the report schema. Ticket threads join the group, so the user sees and can steer each one. With thread groups off, the activity thread gets each ticket's work id from `chief.mjs pending <home> add`, or the Chief never sees the ticket.
 - **The Chief** stays available for everything else and hears about the activity through sync.
 
 ## Spec

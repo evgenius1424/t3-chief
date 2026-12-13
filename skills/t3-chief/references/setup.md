@@ -19,18 +19,27 @@ Each project lives outside every repository, so all threads and worktrees read t
 
 `chief.mjs home <group id>` prints a project's home. A thread finds its own group with `t3_thread_read` on itself.
 
+What is canonical and what can be rebuilt:
+
+| File | Kind | If lost or corrupt |
+| --- | --- | --- |
+| `project.json`, `PROJECT.md`, `memory/` | Canonical, in the home's git repo | Restore from git |
+| `index.json` | Cache | Rebuilt from every `project.json` by `init`; `home` scans when it is missing or wrong |
+| `state/ledger.json` | Canonical for what was processed and which launches are pending | `chief.mjs` refuses to run and names `ledger.json.bak`, the previous version. Without either, move it aside: every thread is reported again, nothing is lost, and pending launches must be checked by hand |
+| `state/lock` | Held for milliseconds by a writing `chief.mjs` | Taken over automatically when its process is gone or it is older than 30 s |
+
 ## Activate
 
-1. Check the tools: `t3_thread_launch`, `t3_thread_send`, `t3_thread_list`, `t3_thread_group`. If `t3_thread_group` is missing, Labs → Thread groups is off. Recommend turning it on. Without it, threads are not grouped in the sidebar and the sync tracks only threads with a work id in their title or ones you `ack` by id; `sync` reports `groupsVisible: false`.
+1. Check the tools: `t3_thread_launch`, `t3_thread_send`, `t3_thread_list`, `t3_thread_group`. If `t3_thread_group` is missing, Labs → Thread groups is off. Recommend turning it on. Without it, threads are not grouped in the sidebar and the sync tracks only threads you `ack` by id and threads whose title carries a work id this project minted; `sync` reports `groupsVisible: false`. A `[w-...]` title alone never makes a thread a member: another project may share the repository.
 2. Look for an existing project before creating one: `index.json`, then `t3_thread_list` with `allProjects` for groups. A name never identifies a group; only its id does.
-3. If none exists, run `chief.mjs init <slug> --group <new uuid> --chief <this thread id> --t3-project <path>`. It creates the home, `git init`s it, and registers the group. Put this thread in the group with `t3_thread_group`.
+3. If none exists, run `chief.mjs init <slug> --group <new uuid> --chief <this thread id> --t3-project <path>`. It creates the home, `git init`s it, and registers the group. The group id must be a new UUID, even with groups off: it is the project's identity and becomes its T3 group when groups are turned on. Threads registered while groups were off stay tracked after that. Put this thread in the group with `t3_thread_group`.
 4. Write `PROJECT.md` with the user: purpose, repositories, what threads may do without asking, and this line, which T3's own instructions require before agents start top-level threads:
 
    > Standing authorization: the Chief and this project's threads may start new top-level threads in this group for work the user asked for.
 
 5. Ask the user to set this thread's **Auto-settle behavior → Never**, and pin it with `t3_thread_organize`.
-6. Run `chief.mjs sync <home>` once and `chief.mjs ack <home> --all` to take a baseline.
-7. Offer a scheduled task bound to this thread, every 15 minutes, with the prompt "$t3-chief Run the sync and relay anything new." The `$t3-chief` prefix reloads the skill if this thread lost it. `schedule_task` cannot set a gate script, so ask the user to add one in the app's scheduled task form: `node <skill>/scripts/chief.mjs sync <home> --quiet`. With it, the task wakes you only when something changed.
+6. Run `chief.mjs sync <home>` once and `chief.mjs ack <home> --baseline` to take a baseline. Baseline marks everything as processed without reading it, so use it only here.
+7. Set up a scheduled task bound to this thread. It is required, not optional: a send to an existing thread never wakes you, so without it a result waits until the user next writes here (seen in a real project: 1.5 hours). Create it every 15 minutes, with the prompt "$t3-chief Run the sync and relay anything new." The `$t3-chief` prefix reloads the skill if this thread lost it. `schedule_task` cannot set a gate script, so ask the user to add one in the app's scheduled task form: `node <skill>/scripts/chief.mjs sync <home> --quiet`. With it, the task wakes you only when something changed. Until the user adds the gate, every run costs a turn; tell them so. If the user declines the schedule, say plainly that results from follow-up sends arrive only when they write in the Chief.
 8. Project threads read the project home from outside their repository. That works in `full-access`. In narrower modes, reading it needs approval, so pass the excerpts a thread needs in its brief.
 
 ## Take over as Chief

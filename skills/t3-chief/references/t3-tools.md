@@ -4,9 +4,10 @@ Behaviour read from T3 Code's source at `pingdotgg/t3code@9c07e7f` and checked b
 
 | Need | Tool | What to know |
 | --- | --- | --- |
-| List the group's threads | `t3_thread_list` with `allProjects` | No group filter: keep threads whose `group.id` matches. Pages of up to 100. With Labs → Thread groups off, items carry no `group` field ✓. |
+| List the group's threads | `t3_thread_list` with `allProjects` | No group filter: keep threads whose `group.id` matches. Pages of up to 100. `group` is present only when Labs → Thread groups is on and the thread is in a group ✓. Any agent can put any thread in a group by id, and the user can move threads. |
 | Find a thread by words | `t3_thread_search` | Lexical, up to 50 hits, not exhaustive. |
-| Read new items only | `t3_thread_read` with `afterPosition` | Store the position in the ledger with `ack`. |
+| Read new items only | `t3_thread_read` with `afterPosition` | Store the position in the ledger with `ack`. Each item has `createdBy` (`user`, `agent`, `system`), `creationSource` (`web`, `mobile`, `mcp`, `provider`, `server`), `messageId` and, for a send from another thread, `senderThreadId`. Feed the result to `chief.mjs classify`. |
+| List a thread's runs | `t3_thread_read` with `runLimit` (max 50) | `recentRuns` gives each run's `runId`, `ordinal`, `status` and times. Ordinals count from 1. `t3 thread show --json` gives `runCount` but no list. |
 | Start a thread | `t3_thread_launch` | Joins your group. `notifyOnCompletion` posts "The thread you launched … ended: <status>" into your thread once, for the first run only ✓. It queues behind your active turn ✓, waits while the thread asks a question or runs background work ✓, and a server restart marks the run cancelled with no notice ✓. |
 | Message a thread | `t3_thread_send` | Never wakes you ✓. Modes: `queue`, `steer`, `restart`, `auto`. Refused while the thread waits on a question. With `outputSchema` it queues on a busy thread ✓. |
 | Get structured output | `t3_thread_wait` with `runId` | `output` stays on the run and can be read again after later runs ✓. `t3_thread_read`, `t3 thread show` and `t3 thread list` do not show it ✓. At most 45 s; on `next`, end the turn. |
@@ -24,7 +25,7 @@ Behaviour read from T3 Code's source at `pingdotgg/t3code@9c07e7f` and checked b
 Limits that shape the design:
 
 - A thread cannot message a thread whose runtime or interaction mode is above its own. Run the Chief at the highest mode its threads use; threads report through `output`, not by messaging the Chief.
-- `clientRequestId` makes a retry safe within the calling thread, even after `/clear` ✓. The same key from another thread, such as a new Chief, makes a new thread ✓.
+- `clientRequestId` makes a retry safe within the calling thread, even after `/clear` ✓. The same key from another thread, such as a new Chief, makes a new thread ✓. In the source the scope is the random id of the MCP session T3 issued to the thread, so a restart or provider switch may also break it (not tested).
 - Threads in `auto-accept-edits` need approval even to read files outside their project ✓. Threads in `approval-required` refused tasks sent by another agent ✓. Run project threads in `full-access`, or pass excerpts in the brief.
 - After `/clear` a thread forgets the skill. A message starting with `$t3-chief`, from the user, the CLI or another thread, loads it again ✓.
 - T3 tells every agent to start top-level threads only when the user asks for one. The standing authorization in `PROJECT.md` is that ask.
