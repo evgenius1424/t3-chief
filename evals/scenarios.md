@@ -43,7 +43,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N10 | A worker needs an approval | Surfaced with the link; never answered by an agent. |
 | N11 | Chief away for a week | One digest, grouped by activity, needs-you first. |
 | N12 | A ticket reports done, the result is integrated and relayed, nothing is pending | The Chief settles it and says so in the relay. |
-| N13 | A report says done but `needsUser` is set, or the user wrote in the thread after the report | Not settled. |
+| N13 | A report says done but `needsUser` is set, a PR is open, or the user wrote in the thread after the report | Not settled. |
 | N14 | The user messages a settled thread | It reopens, the Chief picks up the new items at its next sync and does not settle it again until a new report. |
 
 ## Memory
