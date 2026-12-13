@@ -83,6 +83,69 @@ test("concurrent acks from separate processes never lose each other's updates", 
   assert.deepEqual(Object.keys(readJson(join(home, "state", "ledger.json")).threads).sort(), ids.sort());
 });
 
+test("home refuses a duplicate claim even while the index still points at one valid owner", () => {
+  withRoot((root) => {
+    quietly(() => main(["init", "demo", "--group", "g1"]));
+    quietly(() => main(["init", "copy"]));
+    const path = join(root, "projects", "copy", "project.json");
+    writeFileSync(path, JSON.stringify({ ...readJson(path), groupId: "g1" }));
+    assert.deepEqual(readJson(join(root, "index.json")).groups, { g1: "demo" });
+    assert.equal(quietly(() => main(["home", "g1"])), 2);
+  });
+});
+
+test("a corrupt project.json stops home and init instead of being skipped", () => {
+  withRoot((root) => {
+    quietly(() => main(["init", "demo", "--group", "g1"]));
+    mkdirSync(join(root, "projects", "broken"));
+    writeFileSync(join(root, "projects", "broken", "project.json"), "{ half");
+    const errors = [];
+    assert.equal(capture(errors, () => main(["home", "g1"])), 2);
+    assert.equal(capture(errors, () => main(["init", "other", "--group", "g2"])), 2);
+    assert.match(errors.join("\n"), /broken\/project\.json/);
+    assert.equal(existsSync(join(root, "projects", "other")), false);
+  });
+});
+
+test("a half-created project home without project.json is ignored by home", () => {
+  withRoot((root) => {
+    quietly(() => main(["init", "demo", "--group", "g1"]));
+    mkdirSync(join(root, "projects", "partial", "state"), { recursive: true });
+    assert.equal(quietly(() => main(["home", "g1"])), 0);
+  });
+});
+
+test("ledger entries written before ordinals existed take their ordinal from the run id", () => {
+  const home = projectHome();
+  const run = (n) => `run:thread:a:ordinal:${n}`;
+  writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ version: 1, pending: {}, threads: { a: { title: "a", runId: run(3), position: 4, itemCount: 5 } } }));
+  const threads = threadsFile(home, [{ ...thread("a", run(4)), runCount: 4 }]);
+  assert.deepEqual(syncDigest(home, threads).ended.map((t) => t.runs.map((r) => r.ordinal)), [[4]]);
+});
+
+test("a ledger with the wrong shape stops the sync with a recovery hint", () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a", "r1")]);
+  for (const text of ['{"threads": null, "pending": {}}', '[]', '{"threads": {"a": 3}, "pending": {}}', '{"threads": {"a": {"ordinal": "2"}}, "pending": {}}']) {
+    writeFileSync(join(home, "state", "ledger.json"), text);
+    const errors = [];
+    assert.equal(capture(errors, () => main(["sync", home, "--threads", threads])), 2, text);
+    assert.match(errors.join("\n"), /ledger\.json\.bak/, text);
+  }
+});
+
+function syncDigest(home, threads) {
+  let out = "";
+  const { log } = console;
+  console.log = (line) => (out += line);
+  try {
+    main(["sync", home, "--threads", threads]);
+  } finally {
+    console.log = log;
+  }
+  return JSON.parse(out);
+}
+
 function run(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CHIEF, ...args], { stdio: "ignore" });

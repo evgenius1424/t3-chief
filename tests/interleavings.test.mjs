@@ -61,13 +61,14 @@ test("a stale Chief acking an older run never moves the ledger backwards", () =>
   const old = world.read("a");
   world.start("a");
   world.finish("a");
+  ack("a", old, 1);
   ack("a", world.read("a"), 2);
   ack("a", old, 1);
   const known = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).threads.a;
   assert.deepEqual([known.ordinal, known.position], [2, world.read("a").lastPosition]);
 });
 
-test("random interleavings of runs, syncs, acks, crashes, restarts and two Chiefs lose no ended run and duplicate only after a crash or overlap", () => {
+test("random interleavings of runs, questions, syncs, acks, bad acks, crashes, restarts and two Chiefs lose no ended run or question and duplicate only after a crash or overlap", () => {
   for (let seed = 1; seed <= SEEDS; seed++) {
     try {
       explore(seed);
@@ -82,6 +83,7 @@ function explore(seed) {
   const random = prng(seed);
   const { home, world, sync, ack } = setup();
   const processed = new Map();
+  const told = new Set();
   const chiefs = seed % 2 === 0 ? [null] : [null, null];
   let crashes = 0;
   const pick = (list) => list[Math.floor(random() * list.length)];
@@ -91,7 +93,8 @@ function explore(seed) {
     if (roll < 0.1 && world.ids().length < 4) world.add(`t${world.ids().length}`);
     else if (roll < 0.45 && world.ids().length > 0) {
       const id = pick(world.ids());
-      if (world.running(id)) world.finish(id, pick(["completed", "completed", "failed", "interrupted"]));
+      if (world.running(id) && random() < 0.25) world.toggleQuestion(id);
+      else if (world.running(id)) world.finish(id, pick(["completed", "completed", "failed", "interrupted"]));
       else if (random() < 0.3) world.message(id);
       else world.start(id);
     } else if (roll < 0.5) world.restart();
@@ -101,19 +104,19 @@ function explore(seed) {
       chiefs[i] = null;
     } else {
       const i = Math.floor(random() * chiefs.length);
-      chiefs[i] ??= chiefTurn(world, processed, sync, ack, home);
+      chiefs[i] ??= chiefTurn(world, processed, told, sync, ack, home, random);
       if (chiefs[i].next().done) chiefs[i] = null;
     }
   }
 
   crashes += chiefs.filter(Boolean).length;
-  world.restart();
-  for (let round = 0; round < 10; round++) {
-    const turn = chiefTurn(world, processed, sync, ack, home);
-    while (!turn.next().done);
-    if (sync(true) === 1) break;
+  settle(world, processed, told, sync, ack, home, random);
+  for (const id of world.ids()) {
+    const question = world.question(id);
+    if (question) assert.ok(told.has(`${id}:${question}`), `question ${question} on ${id} was never relayed`);
   }
-  assert.equal(sync(true), 1, "sync never went quiet");
+  world.restart();
+  settle(world, processed, told, sync, ack, home, random);
   for (const id of world.ids()) {
     for (const run of world.read(id).runs) {
       if (TERMINAL.has(run.status)) assert.ok(processed.has(`${id}:${run.ordinal}`), `run ${id}:${run.ordinal} (${run.status}) was never processed`);
@@ -122,15 +125,30 @@ function explore(seed) {
   if (crashes === 0 && chiefs.length === 1) for (const [key, count] of processed) assert.equal(count, 1, `${key} processed ${count} times without a crash`);
 }
 
-function* chiefTurn(world, processed, sync, ack, home) {
+function settle(world, processed, told, sync, ack, home, random) {
+  for (let round = 0; round < 10; round++) {
+    const turn = chiefTurn(world, processed, told, sync, ack, home, random);
+    while (!turn.next().done);
+    if (sync(true) === 1) break;
+  }
+  assert.equal(sync(true), 1, "sync never went quiet");
+}
+
+function* chiefTurn(world, processed, told, sync, ack, home, random) {
   const digest = sync();
   yield;
+  for (const item of digest.needsYou.filter((i) => !i.told)) {
+    told.add(`${item.threadId}:${item.question}`);
+    ack(item.threadId, null, null, item.question);
+    yield;
+  }
   for (const item of [...digest.ended, ...digest.joined, ...digest.changed]) {
     const read = world.read(item.threadId);
     yield;
     const known = ledgerOf(home).threads[item.threadId];
     const after = known?.ordinal ?? 0;
     let through = after;
+    if (random() < 0.2) badAck(home, ack, item.threadId, world.read(item.threadId));
     for (const run of read.runs.filter((r) => r.ordinal > after)) {
       if (!TERMINAL.has(run.status)) break;
       const key = `${item.threadId}:${run.ordinal}`;
@@ -148,6 +166,28 @@ function* chiefTurn(world, processed, sync, ack, home) {
   }
 }
 
+function badAck(home, ack, id, read) {
+  const before = JSON.stringify(ledgerOf(home));
+  const after = ledgerOf(home).threads[id]?.ordinal ?? 0;
+  const latest = read.runs.length;
+  const other = read.runs[0]?.runId.replace(`:${id}:`, ":elsewhere:");
+  const attempts = [
+    ["--run", runIdOf(id, after + 2)],
+    ["--run", runIdOf(id, latest + 1)],
+    ["--ordinal", String(after + 1)],
+    ["--run", runIdOf(id, after + 1), "--ordinal", String(after + 2)],
+  ];
+  if (other) attempts.push(["--run", other]);
+  for (const flags of attempts) {
+    ack(id, null, flags, null, 2);
+    assert.equal(JSON.stringify(ledgerOf(home)), before, `refused ack ${flags.join(" ")} changed the ledger`);
+  }
+}
+
+function runIdOf(id, ordinal) {
+  return `run:thread:${encodeURIComponent(id)}:ordinal:${ordinal}`;
+}
+
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "chief-model-"));
   mkdirSync(join(home, "state"));
@@ -160,12 +200,21 @@ function setup() {
     if (quiet) return main(["sync", home, "--threads", file, "--quiet"]);
     return JSON.parse(printed(() => main(["sync", home, "--threads", file])));
   };
-  const ack = (id, read, through) => {
+  const ack = (id, read, through, question, expected = 0) => {
     publish();
-    const run = read.runs.find((r) => r.ordinal === through);
-    const args = ["ack", home, id, "--threads", file, "--position", String(read.lastPosition), "--items", String(read.itemCount)];
-    if (run) args.push("--run", run.runId, "--ordinal", String(run.ordinal));
-    assert.equal(main(args), 0);
+    const args = ["ack", home, id, "--threads", file];
+    if (read) args.push("--position", String(read.lastPosition), "--items", String(read.itemCount));
+    const run = read?.runs.find((r) => r.ordinal === through);
+    if (run) args.push("--run", run.runId);
+    if (question) args.push("--question", question);
+    if (Array.isArray(through)) args.push(...through);
+    const { error } = console;
+    if (expected) console.error = () => {};
+    try {
+      assert.equal(main(args), expected, args.join(" "));
+    } finally {
+      console.error = error;
+    }
   };
   return { home, world, sync, ack };
 }
@@ -177,8 +226,20 @@ class World {
     return Object.keys(this.#threads);
   }
 
+  #questions = 0;
+
   add(id) {
-    this.#threads[id] = { runs: [], items: 0 };
+    this.#threads[id] = { runs: [], items: 0, question: null };
+  }
+
+  toggleQuestion(id) {
+    const thread = this.#threads[id];
+    thread.question = thread.question ? null : `q${++this.#questions}`;
+    thread.items++;
+  }
+
+  question(id) {
+    return this.#threads[id].question;
   }
 
   running(id) {
@@ -187,12 +248,13 @@ class World {
 
   start(id) {
     const thread = this.#threads[id];
-    thread.runs.push({ ordinal: thread.runs.length + 1, runId: `${id}:run:${thread.runs.length + 1}`, status: "running" });
+    thread.runs.push({ ordinal: thread.runs.length + 1, runId: runIdOf(id, thread.runs.length + 1), status: "running" });
     thread.items++;
   }
 
   finish(id, status = "completed") {
     this.#threads[id].runs.at(-1).status = status;
+    this.#threads[id].question = null;
     this.#threads[id].items++;
   }
 
@@ -204,6 +266,7 @@ class World {
     for (const thread of Object.values(this.#threads)) {
       const last = thread.runs.at(-1);
       if (last?.status === "running") last.status = "cancelled";
+      thread.question = null;
     }
   }
 
@@ -220,6 +283,8 @@ class World {
       latestRunId: thread.runs.at(-1)?.runId ?? null,
       runCount: thread.runs.length,
       itemCount: thread.items,
+      waitingForInput: Boolean(thread.question),
+      updatedAt: thread.question ?? `items-${thread.items}`,
       group: { id: "g1", name: "model" },
     }));
   }
