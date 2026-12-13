@@ -9,7 +9,8 @@ The goal is Claude Projects behaviour in T3 Code: a pinned project chat that sta
 As of `pingdotgg/t3code@0449784`, T3 Code already has most of the primitives:
 
 - Agents can launch, message, read and settle top-level threads (`t3_thread_launch`, `t3_thread_send`, `t3_thread_read`, `t3_thread_organize`).
-- A thread an agent starts joins the starter's thread group (Labs, beta).
+- A thread an agent starts joins the starter's thread group (Labs, beta). Agents can also set a thread's group with `t3_thread_group` and see groups in `t3_thread_list`. Groups can be pinned.
+- `t3_thread_launch` takes `notifyOnCompletion`, which wakes the launcher when the thread's first run ends, and `outputSchema`, which makes the thread return a structured result through `t3_submit_output`.
 - Pinned threads, snooze, `schedule_task`, `delegate_task`, worktrees and linked machines.
 - Agents load skills from `~/.claude/skills` and `~/.agents/skills`.
 - Durable workflows in `~/.t3/workflows/*.ts` (Labs).
@@ -29,4 +30,4 @@ Option 1. The coordinator and thread behaviour live in `skills/` and install wit
 
 - Works on any machine with T3 Code and a skill-capable provider (Claude Code, Codex, OpenCode).
 - Behaviour is probabilistic instructions, not enforced code.
-- Whether a launched thread wakes the project chat on finish depends on the T3 version; see the plan.
+- Needs T3 Code v0.1.16 or newer for groups, completion wakes and structured results.

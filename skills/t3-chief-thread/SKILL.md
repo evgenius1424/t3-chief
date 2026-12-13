@@ -21,8 +21,9 @@ You were started by the project chat to do one piece of work. Do the work yourse
 
 ## Report
 
-End with a short report:
+When the message asked for a result as data, return it with `t3_submit_output`, matching its schema. Otherwise end with a short report in these fields:
 
-- **Outcome**: what happened, with links to branches, PRs or files.
+- **Outcome**: what happened.
+- **Links**: branches, PRs or files.
 - **Needs the user**: decisions or blockers, or "nothing".
 - **Memory notes**: durable facts the project chat should save, each dated.

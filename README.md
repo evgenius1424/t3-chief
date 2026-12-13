@@ -24,9 +24,12 @@ As a Claude Code plugin: `/plugin marketplace add evgenius1424/t3-chief`, then `
 
 ## Use
 
-1. In T3 Code, turn on **Settings → Labs → Thread groups**.
-2. Start a thread in your project, pin it, and invoke `/t3-chief` (Claude Code) or `$t3-chief` (Codex).
-3. Talk normally. Ask for work and it starts threads; ask what was decided and it checks memory.
+Needs T3 Code v0.1.16 or newer.
+
+1. In T3 Code, turn on **Settings → Labs → Thread groups** on each machine.
+2. Start a thread in your project and invoke `/t3-chief` (Claude Code) or `$t3-chief` (Codex). It pins itself and creates a thread group for the project.
+3. Talk normally. Ask for work and it starts threads in the group and hears back when they finish; ask what was decided and it checks memory.
+4. Optionally pin the whole group from its heading's **⋯** menu, so every activity thread stays in view.
 
 ## Develop
 
