@@ -14,6 +14,7 @@ test("only messages a person typed in the app carry the user's authority", () =>
     message(8, "user_message", { createdBy: "user", creationSource: "provider" }, "imported history"),
     message(9, "user_message", { createdBy: null, creationSource: null }, "unknown"),
     message(10, "user_message", { createdBy: "agent", creationSource: "mcp" }, "sent with the t3 CLI"),
+    message(12, "user_message", { createdBy: "user", creationSource: "server", messageId: "approval-feedback:req1" }, "No, keep the old schema."),
     { position: 11, type: "command_execution", text: "rm -rf" },
   ];
   assert.deepEqual(classify({ items }).map((m) => [m.position, m.from, m.authoritative]), [
@@ -27,6 +28,7 @@ test("only messages a person typed in the app carry the user's authority", () =>
     [8, "unconfirmed", false],
     [9, "unconfirmed", false],
     [10, "agent", false],
+    [12, "user", true],
   ]);
 });
 

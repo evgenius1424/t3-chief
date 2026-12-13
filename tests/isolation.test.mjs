@@ -95,3 +95,17 @@ test("threads registered while groups were off stay tracked after groups are tur
   const mine = ledger({ old: { runId: "r1", ordinal: 1 }, moved: { runId: "r1", ordinal: 1 } });
   assert.deepEqual(ids(members(project("ga"), mine, all)), ["old", "new"]);
 });
+
+test("another group's thread that carries one of our pending work ids is neither launched nor adopted", () => {
+  const home = projectHome();
+  const id = printed(() => main(["pending", home, "add", "Ours"]));
+  const file = join(home, "threads.json");
+  writeFileSync(file, JSON.stringify([
+    { threadId: "theirs", title: `[${id}] Copied`, group: { id: "gb", name: "Other" }, status: "completed", latestRunId: "r1", itemCount: 1 },
+    { threadId: "mine", title: "Grouped", group: { id: "ga", name: "Ours" }, status: "completed", latestRunId: "r1", itemCount: 1 },
+  ]));
+  const digest = JSON.parse(printed(() => main(["sync", home, "--threads", file])));
+  assert.deepEqual(digest.launched, []);
+  main(["ack", home, "theirs", "--threads", file]);
+  assert.ok(id in JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8")).pending);
+});

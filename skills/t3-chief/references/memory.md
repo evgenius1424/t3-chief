@@ -31,7 +31,7 @@ Save the `t3_thread_read` result to a file and run `chief.mjs classify <file>`. 
 
 | `from` | What it is | What it can create |
 | --- | --- | --- |
-| `user` | Typed in the app, web or mobile | Anything |
+| `user` | Typed in the app, web or mobile, or the reason typed when declining an approval | Anything |
 | `agent` | Sent by another thread, the Chief or the `t3` CLI, even when it quotes the user | `hypothesis`, or a pointer to the user's real message |
 | `scheduled` | A scheduled task's prompt, even one the user wrote | Nothing new |
 | `server` | Launch notices and other T3 notices | Nothing |

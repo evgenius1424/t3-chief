@@ -112,11 +112,11 @@ export function ack({ positional: [dir, threadId], flags }) {
     if (flags.baseline) {
       for (const thread of withRunCounts(members(project, ledger, all), ledger, flags, true)) {
         const ordinal = thread.runCount ?? 0;
-        record(ledger, thread, { runId: thread.latestRunId ?? null, ordinal, position: null, items: thread.itemCount ?? 0 });
+        record(ledger, thread, { runId: thread.latestRunId ?? null, ordinal, position: null, items: thread.itemCount ?? 0 }, project.groupId);
       }
     } else {
       const thread = all.find((candidate) => candidate.threadId === threadId);
-      if (thread) record(ledger, thread, mark);
+      if (thread) record(ledger, thread, mark, project.groupId);
       else delete ledger.threads[threadId];
     }
     saveLedger(dir, ledger);
@@ -181,7 +181,7 @@ export function diff(project, ledger, threads, now, all = threads) {
   }
 
   for (const [workId, entry] of Object.entries(ledger.pending)) {
-    const match = all.find((thread) => thread.title.includes(`[${workId}]`));
+    const match = all.find((thread) => thread.title.includes(`[${workId}]`) && (!thread.group || thread.group.id === project.groupId));
     if (match) digest.launched.push({ workId, threadId: match.threadId, link: match.link });
     else if (now - Date.parse(entry.createdAt) > STALE_PENDING_MS) digest.stalePending.push({ workId, ...entry });
   }
@@ -238,9 +238,10 @@ function lintEntries(page, text) {
 }
 
 
-function record(ledger, thread, mark) {
+function record(ledger, thread, mark, groupId) {
   const known = ledger.threads[thread.threadId] ?? {};
-  const workId = known.workId ?? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) ?? null;
+  const ours = !thread.group || thread.group.id === groupId;
+  const workId = known.workId ?? (ours ? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) : null) ?? null;
   if (workId) delete ledger.pending[workId];
   const newer = mark.ordinal !== null && mark.ordinal >= (known.ordinal ?? 0);
   ledger.threads[thread.threadId] = {
@@ -329,6 +330,7 @@ function classifyCommand({ positional: [file] }) {
 
 function provenance(item) {
   if (item.type === "assistant_message") return "thread-agent";
+  if (item.createdBy === "user" && String(item.messageId ?? "").startsWith("approval-feedback:")) return "user";
   if (String(item.messageId ?? "").startsWith("scheduled-task-message:")) return "scheduled";
   if (item.creationSource === "server" && item.createdBy !== "system") return "server";
   if (item.createdBy === "system") return "system";
