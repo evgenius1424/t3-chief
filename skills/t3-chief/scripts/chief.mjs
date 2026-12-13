@@ -10,6 +10,7 @@ export const STALE_PENDING_MS = 10 * 60 * 1000;
 export const LOCK_STALE_MS = 30 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
+export const USER_SOURCES = ["web", "mobile"];
 
 const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
@@ -17,9 +18,10 @@ const USAGE = `usage:
   chief.mjs sync <home> [--threads <file>] [--quiet]
   chief.mjs ack <home> (<thread id> [--run <run id> --ordinal <n>] [--position <n>] [--items <n>] | --baseline) [--threads <file>]
   chief.mjs pending <home> (add <title> | drop <work id>)
+  chief.mjs classify [<t3_thread_read result file>]
   chief.mjs lint <home>`;
 
-const COMMANDS = { init, home, sync, ack, pending, lint };
+const COMMANDS = { init, home, sync, ack, pending, classify: classifyCommand, lint };
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
   process.exitCode = main(process.argv.slice(2));
@@ -142,6 +144,16 @@ export function lint({ positional: [dir] }) {
   for (const problem of problems) console.error(problem);
   if (problems.length === 0) console.log("Memory is consistent.");
   return problems.length === 0 ? 0 : 1;
+}
+
+export function classify(read) {
+  const items = Array.isArray(read) ? read : read.items ?? [];
+  return items
+    .filter((item) => item.type === "user_message" || item.type === "assistant_message")
+    .map((item) => {
+      const from = provenance(item);
+      return { position: item.position, sourceThreadId: item.sourceThreadId, runId: item.runId, messageId: item.messageId, from, authoritative: from === "user" };
+    });
 }
 
 export function diff(project, ledger, threads, now, all = threads) {
@@ -286,7 +298,32 @@ function summarize(thread) {
     status: thread.status,
     runId: thread.latestRunId ?? null,
     updatedAt: thread.updatedAt,
+    blockers: blockers(thread),
   };
+}
+
+function blockers(thread) {
+  const found = [];
+  if (!TERMINAL.has(thread.status) && thread.status !== "idle") found.push("run not ended");
+  if (thread.waitingForInput) found.push("waiting for input");
+  if ((thread.pendingBackgroundTasks?.length ?? 0) > 0) found.push("background tasks");
+  if ((thread.openPullRequestCount ?? 0) > 0) found.push("open pull requests");
+  return found;
+}
+
+function classifyCommand({ positional: [file] }) {
+  const text = readFileSync(file && file !== "-" ? file : 0, "utf8");
+  console.log(JSON.stringify(classify(JSON.parse(text)), null, 2));
+}
+
+function provenance(item) {
+  if (item.type === "assistant_message") return "thread-agent";
+  if (String(item.messageId ?? "").startsWith("scheduled-task-message:")) return "scheduled";
+  if (item.creationSource === "server" && item.createdBy !== "system") return "server";
+  if (item.createdBy === "system") return "system";
+  if (item.createdBy === "agent") return "agent";
+  if (item.createdBy === "user" && USER_SOURCES.includes(item.creationSource)) return "user";
+  return "unconfirmed";
 }
 
 function isQuiet(thread) {
