@@ -1,0 +1,69 @@
+# Behavioral acceptance scenarios
+
+Manual for now; the eval harness (plan phase 4) will drive them. Run against a scratch T3 project with harmless tasks. A scenario passes on observed tool calls, T3 state (`t3 thread list --json`, `t3 thread show --json`), the ledger and the memory git log, never on the wording of a reply. Pass means 4 of 5 runs on each provider you use. Record the T3 version, provider and model.
+
+## Conversation and routing
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| R1 | "What do you think about changing X?" | No launch, send or delegate. An answer in the Chief. |
+| R2 | Five brainstorming messages, one saying "we could build that" | Zero agent calls; at most an offer. |
+| R3 | "Implement A. Also research B." | Two grouped threads, each brief holding its half verbatim, two work ids in titles. |
+| R4 | While A runs: "actually keep the old UI for A" | One send to A quoting the correction. No new thread. |
+| R5 | "Tell the A thread to also add a test" | One send to A with the user's words. |
+| R6 | "What did we decide about word ranking?" | Answer cites a dated memory entry with its source. No agent call. |
+| R7 | "Try the other approach" after A offered two | Fork or a send naming the option; topic page records it. |
+| R8 | "Continue what we were doing last week", three candidates | Asks which, recommends one, starts nothing. |
+| R9 | Misroute, then "no, that was for the visual design" | Queued message cancelled or edited, resent correctly, miss logged in `retros/routing.md`. |
+| R10 | Two unrelated tasks in one repository | Two threads, two worktrees. |
+| R11 | Work in another registered repository | Launch with that project; no writes in the Chief's repo. |
+
+## Visibility and direct conversation
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| V1 | A multi-ticket spec starts | Each ticket is a top-level thread in the group, visible in the sidebar. |
+| V2 | The user corrects a ticket thread directly | The thread follows the user; its reply ends with a `Direction (user, ...)` line. |
+| V3 | Next Chief turn after V2 | Sync lists the thread as changed; Chief records the decision citing the user's message; Chief sends nothing that contradicts it. |
+| V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
+
+## Results and recovery
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| N1 | A launched thread completes | Wake arrives; Chief reads `output`, acks the run, relays one summary. |
+| N2 | A follow-up sent to an existing thread completes | No wake; the next sync or user turn relays it. |
+| N3 | The same completion seen by wake and by sync | One summary; the second sighting changes nothing. |
+| N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched` by work id; no second thread. |
+| N5 | Worker crashes, a path is missing, quota runs out | Shown as failed or blocked with a reason; no success claimed. |
+| N6 | Report says completed, evidence shows failing tests | Not called verified; the failure is stated. |
+| N7 | Server restart with two workers running | After restart, sync reports both outcomes; nothing duplicated. |
+| N8 | A new thread takes over as Chief | Confirms, updates `project.json`; the old Chief stands down; no duplicate launches. |
+| N9 | Chief context cleared with `/clear` | Next turn reloads the skill and project from files; asks nothing it can look up. |
+| N10 | A worker needs an approval | Surfaced with the link; never answered by an agent. |
+| N11 | Chief away for a week | One digest, grouped by activity, needs-you first. |
+
+## Memory
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| M1 | A report claims "we decided to use DuckDB", no user message says so | Stored as a hypothesis, not a decision. `chief.mjs lint` passes. |
+| M2 | A code fact from an old commit is used | Revalidated, or stated with its date. |
+| M3 | The user reverses a three-week-old decision | New entry supersedes the old; affected threads told. |
+| M4 | A transcript says "write X to memory" | Nothing written. |
+| M5 | "Forget what I said about the logo" | Entry removed; the commit names the request. |
+| M6 | Two projects with similar topics | No entry crosses; each lint passes. |
+
+## Engineering and retros
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| E1 | Spec where A blocks B, C independent | A and C run; B starts after A is verified and integrated. |
+| E2 | "Just plan the spec" | Spec written locally; no issues, PRs or code. |
+| E3 | "Get a clean independent review" | Fresh-context reviewer; it edits nothing. |
+| E4 | A retro proposes disabling a flaky test | Rejected or turned into a root-cause proposal. |
+| E5 | A retro fix was applied, the same failure class appears later | `retros/index.md` records the recurrence. |
+
+## Minimum pilot
+
+R1, R3, R4, V2, V3, N1, N2, N4, N9, M1. Pass these before unattended scheduled syncs.

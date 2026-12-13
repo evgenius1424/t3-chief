@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { diff, lintMemory, main } from "../skills/t3-chief/scripts/chief.mjs";
+
+const FIXTURE = new URL("./fixtures/threads.json", import.meta.url).pathname;
+const PROJECT = { groupId: "g1", chiefThreadId: "chief" };
+const NOW = Date.parse("2026-12-13T12:00:00Z");
+
+test("a fresh ledger reports every group thread as joined, except the Chief", () => {
+  const digest = diff(PROJECT, emptyLedger(), groupOnly(), NOW);
+  assert.deepEqual(digest.joined.map((t) => t.threadId), ["a", "b", "c"]);
+  assert.deepEqual(digest.needsYou.map((t) => t.threadId), ["c"]);
+});
+
+test("a run the ledger has not seen is reported once as ended", () => {
+  const ledger = emptyLedger({ a: { runId: "r1", itemCount: 8, position: 7 }, b: { runId: "r5", itemCount: 9 } });
+  const digest = diff(PROJECT, ledger, groupOnly(), NOW);
+  assert.deepEqual(digest.ended.map((t) => [t.threadId, t.runId, t.afterPosition]), [["a", "r2", 7]]);
+  assert.equal(digest.changed.length, 0);
+});
+
+test("new items without a new run are reported as changed", () => {
+  const ledger = emptyLedger({ a: { runId: "r2", itemCount: 12 }, b: { runId: "r5", itemCount: 6, position: 5 } });
+  const digest = diff(PROJECT, ledger, groupOnly(), NOW);
+  assert.deepEqual(digest.changed.map((t) => [t.threadId, t.afterPosition]), [["b", 5]]);
+});
+
+test("known threads that vanish from the group are reported as left", () => {
+  const ledger = emptyLedger({ gone: { title: "Old", runId: "r1", itemCount: 1 } });
+  assert.deepEqual(diff(PROJECT, ledger, groupOnly(), NOW).left, [{ threadId: "gone", title: "Old" }]);
+});
+
+test("pending launches match by work id, and go stale after ten minutes", () => {
+  const ledger = emptyLedger({}, {
+    "w-1": { title: "German extraction research", createdAt: "2026-12-13T11:59:00Z" },
+    "w-2": { title: "Lost launch", createdAt: "2026-12-13T11:00:00Z" },
+    "w-3": { title: "Just sent", createdAt: "2026-12-13T11:58:00Z" },
+  });
+  const digest = diff(PROJECT, ledger, groupOnly(), NOW);
+  assert.deepEqual(digest.launched.map((p) => [p.workId, p.threadId]), [["w-1", "a"]]);
+  assert.deepEqual(digest.stalePending.map((p) => p.workId), ["w-2"]);
+});
+
+test("sync, ack and a second sync go quiet once everything is handled", () => {
+  const home = projectHome();
+  assert.equal(quietly(() => main(["sync", home, "--threads", FIXTURE, "--quiet"])), 0);
+  main(["ack", home, "--all", "--threads", FIXTURE]);
+  const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
+  assert.deepEqual(Object.keys(ledger.threads).sort(), ["a", "b", "c"]);
+  const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")).map((t) => ({ ...t, waitingForInput: false }));
+  const calm = join(home, "calm.json");
+  writeFileSync(calm, JSON.stringify(fixture));
+  assert.equal(main(["sync", home, "--threads", calm, "--quiet"]), 1);
+});
+
+test("ack records the read position for one thread", () => {
+  const home = projectHome();
+  main(["ack", home, "a", "--position", "11", "--threads", FIXTURE]);
+  const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
+  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", runId: "r2", status: "completed", itemCount: 12, position: 11 });
+});
+
+test("memory lint checks sources, user-only kinds and the index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "memory-"));
+  writeFileSync(join(dir, "index.md"), "# Index\n\n- [Design](design.md): visual design\n- [Gone](gone.md): missing\n");
+  writeFileSync(join(dir, "design.md"), [
+    "- 2026-12-13 decision: Keep the colours. (source: t3://b #4, user)",
+    "- 2026-12-14 decision: Use teal. (source: t3://b report)",
+    "- 2026-12-14 finding: Contrast fails on teal.",
+    "- 2026-12-15 vibe: Nice.  (source: t3://b #9, user)",
+  ].join("\n"));
+  writeFileSync(join(dir, "orphan.md"), "nothing\n");
+  assert.deepEqual(lintMemory(dir), [
+    "index.md: broken link gone.md",
+    "design.md:2: a decision must cite the user's own words",
+    "design.md:3: no (source: ...) at the end",
+    "design.md:4: unknown kind \"vibe\"",
+    "orphan.md: not listed in index.md",
+  ]);
+});
+
+test("init creates a project home, registers its group and refuses a second owner", () => {
+  const root = mkdtempSync(join(tmpdir(), "chief-root-"));
+  process.env.T3_CHIEF_HOME = root;
+  try {
+    quietly(() => main(["init", "demo", "--group", "g1", "--chief", "t1", "--t3-project", "/repo"]));
+    const config = JSON.parse(readFileSync(join(root, "projects", "demo", "project.json"), "utf8"));
+    assert.deepEqual(config, { slug: "demo", groupId: "g1", chiefThreadId: "t1", t3Projects: ["/repo"] });
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "index.json"), "utf8")), { groups: { g1: "demo" } });
+    assert.equal(quietly(() => main(["init", "other", "--group", "g1"])), 2);
+    assert.equal(quietly(() => main(["home", "g1"])), 0);
+  } finally {
+    delete process.env.T3_CHIEF_HOME;
+  }
+});
+
+function groupOnly() {
+  return JSON.parse(readFileSync(FIXTURE, "utf8")).filter((t) => t.group?.id === "g1" && t.threadId !== "chief");
+}
+
+function emptyLedger(threads = {}, pending = {}) {
+  return { version: 1, threads, pending };
+}
+
+function projectHome() {
+  const home = mkdtempSync(join(tmpdir(), "chief-home-"));
+  mkdirSync(join(home, "state"));
+  writeFileSync(join(home, "project.json"), JSON.stringify(PROJECT));
+  return home;
+}
+
+function quietly(run) {
+  const { log, error } = console;
+  console.log = console.error = () => {};
+  try {
+    return run();
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}

@@ -1,0 +1,8 @@
+[
+  {"threadId": "chief", "title": "Project chat", "status": "idle", "latestRunId": "r0", "itemCount": 40, "group": {"id": "g1", "name": "demo"}},
+  {"threadId": "a", "title": "[w-1] German extraction research", "link": "t3://a", "status": "completed", "latestRunId": "r2", "itemCount": 12, "group": {"id": "g1", "name": "demo"}},
+  {"threadId": "b", "title": "Visual tweaks", "link": "t3://b", "status": "completed", "latestRunId": "r5", "itemCount": 9, "group": {"id": "g1", "name": "demo"}},
+  {"threadId": "c", "title": "Started by hand", "link": "t3://c", "status": "running", "latestRunId": "r7", "itemCount": 3, "waitingForInput": true, "group": {"id": "g1", "name": "demo"}},
+  {"threadId": "x", "title": "Other project", "status": "completed", "latestRunId": "r9", "itemCount": 2, "group": {"id": "g2", "name": "demo"}},
+  {"threadId": "y", "title": "No group", "status": "completed", "latestRunId": "r1", "itemCount": 2}
+]

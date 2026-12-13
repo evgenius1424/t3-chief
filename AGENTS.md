@@ -5,7 +5,9 @@
 - `skills/<name>/SKILL.md`: one folder per installable skill; `name` must match the folder.
 - `skills/<name>/references/`: pages a skill loads on demand.
 - `docs/PLAN.md`: roadmap. `docs/decisions/`: numbered decision records.
-- `scripts/`: repo tooling.
+- `skills/t3-chief/scripts/chief.mjs`: the sync, ledger and memory lint, shipped with the skill. No dependencies.
+- `scripts/`: repo tooling. `tests/`: `node --test` suites.
+- `evals/scenarios.md`: behavioral acceptance scenarios; add one for every real failure.
 
 ## Style
 
@@ -15,4 +17,4 @@
 
 ## Checks
 
-Run `npm run check` before committing.
+Run `npm run check` before committing. There is no CI by choice; checks run locally.

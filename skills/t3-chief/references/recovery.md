@@ -1,0 +1,38 @@
+# Results and recovery
+
+T3 wakes you once, when a thread you launched ends its first run, and even that is lost on a server restart. A send to an existing thread never wakes you. So the ledger, not the wake, decides what you have seen.
+
+## The sync digest
+
+`chief.mjs sync <home>` prints JSON and exits 0 when something needs you, 1 when nothing does, 2 on error.
+
+| Field | Meaning | What to do |
+| --- | --- | --- |
+| `ended` | A run ended that the ledger has not seen | `t3_thread_wait` with its `runId` for `output`; if none, `t3_thread_read` the newest items |
+| `needsYou` | A thread waits on a question or approval | Tell the user, with the link |
+| `changed` | New items since the read position, no run ended | Read from `afterPosition`; look for the user's own words |
+| `joined` | A thread in the group the ledger does not know, often one the user started | Read it, add it to a topic page |
+| `left` | A known thread left the group or disappeared | Note it on its topic page |
+| `launched` | A pending work id now matches a thread title | Nothing; it is recorded |
+| `stalePending` | A pending launch older than 10 minutes with no thread | Search by work id, then ask before relaunching |
+
+After handling an item: `chief.mjs ack <home> <thread id> --run <run id> --position <n>`. Duplicate wakes and repeated syncs are then no-ops.
+
+## Reading a result
+
+- Prefer the structured `output`. Open the transcript only when the run failed, has no output, or its evidence disagrees with its status.
+- `status: completed` means the run ended. It does not mean verified. Check the evidence: which checks ran, which passed, which did not run.
+- Keep the states apart: ran, verified, integrated, delivered. A result that was never integrated stays on the topic page as open.
+
+## Failure cases
+
+| Case | Response |
+| --- | --- |
+| Run failed or interrupted, no output | Say it failed, link it, offer a retry. Never assume success. |
+| Report says done, tests fail | Not verified. Say so plainly. |
+| Provider out of quota | Report the reset time. Never switch provider unasked. |
+| Thread cannot read the project home | Pass the needed excerpts in the brief, or ask the user to widen access. |
+| You were away for days | One digest grouped by activity, needs-you first. |
+| A memory entry contradicts a newer user decision | The newer user-sourced entry wins. Supersede and tell the user if running work is affected. |
+
+Never poll. When a `t3_thread_wait` times out with `next`, end the turn.

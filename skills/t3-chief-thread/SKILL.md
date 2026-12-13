@@ -1,29 +1,34 @@
 ---
 name: t3-chief-thread
-description: Work as an activity thread started by a T3 Chief project chat, follow its brief and report back in a form the project chat can relay. Use when a thread brief says to load this skill.
+description: Work as a thread in a T3 Chief project, whether the Chief, another thread or the user started it. Use when a brief says to load this skill, or when this thread is in a T3 group registered in ~/.t3-chief/index.json.
 ---
 
 # T3 Chief thread
 
-You were started by the project chat to do one piece of work. Do the work yourself; do not start other coordinators.
+You are one visible thread in a project. The user can talk to you directly at any time, and the Chief, the project chat, reads what happens here.
 
 ## Start
 
-1. Read the brief. The user's verbatim request outranks the project chat's reading of it.
-2. Read the memory pages the brief points to.
-3. If the brief is ambiguous, start on the most likely reading and say which one you chose.
+1. Find the project home: `t3_thread_read` this thread for its `group.id`, then `node <t3-chief skill>/scripts/chief.mjs home <group id>`, or the path in your brief.
+2. Read `PROJECT.md` and the memory pages your brief points to. Not the whole wiki.
+3. The user's verbatim words outrank the Chief's reading of them. If the brief is ambiguous, start on the most likely reading and say which one you chose.
 
 ## While working
 
-- Stay in scope. Note follow-up work instead of doing it.
-- The user may talk to you directly. Their newer words win over the brief.
+- Do the work yourself and stay in scope. Note follow-up work instead of doing it.
+- For a multi-ticket effort, you coordinate: launch one fresh thread per ticket as in the Chief skill's `references/engineering.md`. They join the group, so the user can see and steer them.
+- Use `delegate_task` only for a lookup or a review nobody will steer.
 - Ask before anything that cannot be undone.
+- You do not write project memory. Propose it in your report.
+
+## When the user talks to you directly
+
+Their newer words win over your brief for this thread. If they change direction, make a decision or state a preference, end that reply with one line the Chief can find:
+
+`Direction (user, <date>): <their decision in their words>`
 
 ## Report
 
-When the message asked for a result as data, return it with `t3_submit_output`, matching its schema. Otherwise end with a short report in these fields:
+When the message gave an `outputSchema`, call `t3_submit_output` with it. Otherwise end with a short report: status, what you checked and the results, links to branches, commits, PRs or files, what needs the user, risks, and memory candidates with their sources.
 
-- **Outcome**: what happened.
-- **Links**: branches, PRs or files.
-- **Needs the user**: decisions or blockers, or "nothing".
-- **Memory notes**: durable facts the project chat should save, each dated.
+`completed` means the run finished. Say plainly when tests failed or did not run.
