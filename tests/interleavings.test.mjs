@@ -175,6 +175,10 @@ function badAck(home, ack, id, read) {
     ["--run", runIdOf(id, after + 2)],
     ["--run", runIdOf(id, latest + 1)],
     ["--ordinal", String(after + 1)],
+    ["--run", "invented", "--ordinal", String(after + 1)],
+    ["--run", `run:thread:${id}:ordinal:nope`, "--ordinal", String(after + 1)],
+    ["--items", "-1"],
+    ["--position", "9007199254740993"],
     ["--run", runIdOf(id, after + 1), "--ordinal", String(after + 2)],
   ];
   if (other) attempts.push(["--run", other]);

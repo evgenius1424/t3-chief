@@ -134,6 +134,62 @@ test("a ledger with the wrong shape stops the sync with a recovery hint", () => 
   }
 });
 
+test("semantically corrupt ledgers fail safely with the backup hint", () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a", "run:thread:a:ordinal:3")]);
+  const states = [
+    {},
+    { version: 99, threads: {}, pending: {} },
+    ...[
+      { ordinal: -1 }, { ordinal: 9007199254740992 }, { runId: 3 },
+      { runId: "run:thread:a:ordinal:3", ordinal: 2 },
+      { runId: "run:thread:b:ordinal:1", ordinal: 1 },
+      { runId: "run:thread:a:ordinal:nope", ordinal: 1 },
+      { itemCount: -1 },
+    ].map((a) => ({ threads: { a }, pending: {} })),
+    { threads: {}, pending: { "w-1": { title: "lost", createdAt: "bad" } } },
+  ];
+  for (const state of states) {
+    const text = JSON.stringify(state);
+    writeFileSync(join(home, "state", "ledger.json"), text);
+    const errors = [];
+    assert.equal(capture(errors, () => main(["sync", home, "--threads", threads])), 2, text);
+    assert.match(errors.join("\n"), /ledger\.json\.bak/, text);
+    assert.equal(readFileSync(join(home, "state", "ledger.json"), "utf8"), text);
+  }
+});
+
+test("legacy opaque run ids without an ordinal replay conservatively", () => {
+  const home = projectHome();
+  writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ threads: { a: { runId: "r3" } }, pending: {} }));
+  const threads = threadsFile(home, [{ ...thread("a", "r3"), runCount: 3 }]);
+  assert.equal(syncDigest(home, threads).ended.length, 1);
+});
+
+test("a valid JSON project with invalid fields cannot be silently ignored", () => {
+  withRoot((root) => {
+    quietly(() => main(["init", "demo", "--group", "g1"]));
+    mkdirSync(join(root, "projects", "broken"));
+    for (const value of [[], {}, { groupId: 3 }, { groupId: "g2", t3Projects: "repo" }]) {
+      writeFileSync(join(root, "projects", "broken", "project.json"), JSON.stringify(value));
+      assert.equal(quietly(() => main(["home", "g1"])), 2, JSON.stringify(value));
+      assert.equal(quietly(() => main(["init", "other", "--group", "g3"])), 2);
+      assert.equal(existsSync(join(root, "projects", "other")), false);
+    }
+  });
+});
+
+test("init completes a home whose project config was written before a crash", () => {
+  withRoot((root) => {
+    const home = join(root, "projects", "partial");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "project.json"), JSON.stringify({ groupId: "g1", chiefThreadId: "chief" }));
+    assert.equal(quietly(() => main(["init", "partial"])), 0);
+    for (const path of ["PROJECT.md", "memory/index.md", "retros/friction.md", "state"]) assert.ok(existsSync(join(home, path)), path);
+    assert.equal(readJson(join(home, "project.json")).chiefThreadId, "chief");
+  });
+});
+
 function syncDigest(home, threads) {
   let out = "";
   const { log } = console;

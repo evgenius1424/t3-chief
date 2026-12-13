@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { main, withLock } from "../skills/t3-chief/scripts/chief.mjs";
 
 const CHIEF = new URL("../skills/t3-chief/scripts/chief.mjs", import.meta.url).href;
@@ -177,6 +179,63 @@ test("writers racing to recover a dead holder's lock never overlap", async () =>
     await done;
     assert.equal(readFileSync(join(home, "counter"), "utf8"), "12");
     assert.equal(existsSync(join(home, "overlap")), false);
+  }
+});
+
+test("native run identity cannot be replaced by an arbitrary or malformed id", () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a")]);
+  for (const id of ["invented", "run:thread:a:ordinal:nope", "run:thread:b:ordinal:nope", "run:thread:a:ordinal:01", "run:thread:a:ordinal:9007199254740993"]) {
+    assert.equal(quietly(() => main(["ack", home, "a", "--run", id, "--ordinal", "1", "--threads", threads])), 2, id);
+    assert.equal(existsSync(join(home, "state", "ledger.json")), false);
+  }
+});
+
+test("ack rejects negative item counts and unsafe positions without writing state", () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a")]);
+  for (const args of [["--items", "-1"], ["--position", "9007199254740993"], ["--items", ""], ["--position", "1", "--position", "2"]]) {
+    assert.equal(quietly(() => main(["ack", home, "a", ...args, "--threads", threads])), 2, args.join(" "));
+    assert.equal(existsSync(join(home, "state", "ledger.json")), false);
+  }
+});
+
+test("a stale question ack cannot undo acknowledgement of the current question", () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a", { waitingForInput: true, updatedAt: "q2" })]);
+  assert.equal(main(["ack", home, "a", "--question", "q2", "--threads", threads]), 0);
+  assert.equal(main(["ack", home, "a", "--question", "q1", "--threads", threads]), 0);
+  assert.equal(ledger(home).threads.a.waitingSeen, "q2");
+});
+
+test("an old lock held by a suspended process is not stolen", async () => {
+  const home = projectHome();
+  const threads = threadsFile(home, [thread("a")]);
+  const lock = join(home, "state", "lock");
+  const body = `
+    const { withLock } = await import(${JSON.stringify(CHIEF)});
+    withLock(process.argv[1], () => {
+      process.stdout.write("locked");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
+    });
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", body, lock], { stdio: ["ignore", "pipe", "inherit"] });
+  const exited = once(child, "exit");
+  try {
+    await Promise.race([once(child.stdout, "data"), exited.then(() => { throw new Error("holder exited before locking"); })]);
+    const holder = JSON.parse(readFileSync(lock, "utf8"));
+    writeFileSync(lock, JSON.stringify({ ...holder, at: Date.now() - 11 * 60_000 }));
+    child.kill("SIGSTOP");
+    const contender = spawnSync(process.execPath, [fileURLToPath(CHIEF), "ack", home, "a", "--threads", threads], {
+      encoding: "utf8", timeout: 5000, env: { ...process.env, T3_CHIEF_LOCK_WAIT_MS: "200" },
+    });
+    assert.equal(contender.status, 2);
+    assert.match(contender.stderr, /held by another/);
+    assert.equal(JSON.parse(readFileSync(lock, "utf8")).token, holder.token);
+  } finally {
+    child.kill("SIGCONT");
+    child.kill("SIGTERM");
+    await exited;
   }
 });
 

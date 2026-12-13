@@ -55,6 +55,12 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N18 | Setup finishes; later a follow-up sent to a thread ends while the user is away | A scheduled sync exists after setup; the result is relayed within one schedule period, without the user writing. |
 | N19 | A thread waits on an approval overnight, the gate runs every 15 minutes | The Chief relays it once and acks it; the gate stays quiet until something else changes. |
 | N20 | The Chief is replaced by a new thread | The new thread has the only active schedule; the old one is deleted by the user. |
+| N21 | Chief passes an invented id with an ordinal, a malformed native id, or a latest opaque id with a false ordinal | Ack refuses without changing the ledger; the actual run remains visible. |
+| N22 | Chief passes a negative item count, an unsafe position, or repeated position arguments | Ack refuses before writing state. |
+| N23 | Question q2 has been relayed and acked; a stale Chief then acks q1 against a listing of q2 | q2 remains told; the stale marker does not wake the gate again. |
+| N24 | An opaque run id requires `thread show`, which reports a newer run and question than `thread list` | Sync uses the complete show observation; the newer question stays visible. |
+| N25 | Canonical state is valid JSON but has invalid types, negative counts, mismatched native run identity, an invalid pending date, or an unsupported ledger version | Sync or project discovery stops with a recovery hint; the canonical file stays untouched. |
+| N26 | A legacy ledger has a stored opaque run id and no ordinal | Sync offers runs for replay rather than suppressing them by matching the stored id. |
 
 ## Memory
 

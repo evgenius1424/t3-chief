@@ -27,7 +27,8 @@ A question you relayed and a stale launch you warned about stay in the digest wi
 - `--run` is one entry from `runs`. Ack runs one at a time, in order, from run 1 for a thread the ledger has not seen: `ack` refuses to skip a run, a run that is still running, a run of another thread, a run the thread does not have yet, and an `--ordinal` without `--run` or that disagrees with the run id. A refused ack changes nothing.
 - `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
 - Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed. A thread in another project's group is never registered; acking it drops it.
-- Acks never move backwards, so a stale Chief or a repeated ack changes nothing.
+- Run ordinals and read positions never move backwards. A question ack is applied only when its marker still matches the listed question; an older marker cannot replace the acknowledgement of a newer listed question.
+- Old ledger entries without ordinals use the ordinal encoded in their run id. An opaque legacy id cannot supply one: sync conservatively replays those runs. Explicit ordinals remain supported for opaque ids, but historical identity and ownership then depend on the values read from T3. Invalid canonical state stops with a recovery hint; restore it rather than taking a new baseline.
 - `ack <home> --baseline` marks everything listed as processed without reading it, except runs still running. Only at setup, or when the user agrees after a lost ledger.
 
 ## Order of work and what a crash costs

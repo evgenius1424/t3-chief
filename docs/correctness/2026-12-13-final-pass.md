@@ -17,7 +17,7 @@ Scope: `skills/t3-chief/scripts/chief.mjs` at `eaa2059`, seven review findings. 
 ## Rejected or not a separate defect
 
 - **Tokens do not protect concurrent writes (2).** True only because a live lock could be taken over. With takeover limited to dead holders, two writers cannot both hold the lock; no separate fix.
-- **Partial initialization (6).** `init` writes `project.json` atomically last among the canonical files; a crash leaves a folder without it, which `home` ignores and a second `init` completes. Tested, no change.
+- **Partial initialization (6).** `init` writes `project.json` atomically before scaffolding. A second `init` completes missing scaffolding without replacing the config. A folder without `project.json` is ignored by `home`. Both partial states are covered by regression tests; no ordering change.
 
 ## Remaining limitations
 

@@ -52,7 +52,7 @@ export function init({ positional: [slug], flags }) {
   const dir = join(root, "projects", slug);
   withLock(join(root, "lock"), () => {
     const configPath = join(dir, "project.json");
-    const config = existsSync(configPath) ? readJson(configPath) : { slug, groupId: null, chiefThreadId: null, t3Projects: [] };
+    const config = existsSync(configPath) ? readProject(configPath) : { slug, groupId: null, chiefThreadId: null, t3Projects: [] };
     const groupId = flags.group ? one(flags.group) : config.groupId;
     if (groupId && !GROUP_ID.test(groupId)) throw new Error(`group id ${groupId} is not a T3 group id: use a new UUID`);
     const owner = groupId && ownersOf(root, groupId).find((other) => other !== slug);
@@ -125,7 +125,8 @@ export function ack({ positional: [dir, threadId], flags }) {
         record(ledger, thread, { runId: ended ? thread.latestRunId ?? null : null, ordinal, position: null, items: thread.itemCount ?? 0, question }, project.groupId);
       }
     } else {
-      const thread = all.find((candidate) => candidate.threadId === threadId);
+      const listed = all.find((candidate) => candidate.threadId === threadId);
+      const thread = listed && mark.runId ? withRunCounts([listed], ledger, flags, true)[0] : listed;
       if (!thread && (mark.runId || mark.question)) throw new Error(`${threadId} is not listed: nothing to ack`);
       if (!thread || (thread.group && thread.group.id !== project.groupId)) {
         if (thread) console.error(`${threadId} is in another group: not tracked by this project`);
@@ -283,13 +284,15 @@ function record(ledger, thread, mark, groupId) {
     ordinal: newer ? mark.ordinal : known.ordinal ?? 0,
     position: highest(known.position, mark.position),
     itemCount: highest(known.itemCount, mark.items) ?? 0,
-    waitingSeen: mark.question ?? known.waitingSeen,
+    waitingSeen: thread.waitingForInput && mark.question === waitingMark(thread) ? mark.question : known.waitingSeen,
   };
 }
 
 function checkMark(thread, known, mark) {
   if (mark.runId === null) return;
   const latest = ordinalOf(thread.latestRunId) ?? thread.runCount ?? null;
+  if (ordinalOf(thread.latestRunId) !== null && mark.runId !== thread.latestRunId.replace(/\d+$/, String(mark.ordinal))) throw new Error(`${mark.runId} is not run ${mark.ordinal} of ${thread.threadId}`);
+  if (mark.runId === thread.latestRunId && latest !== null && mark.ordinal !== latest) throw new Error(`--ordinal ${mark.ordinal} disagrees with latest run ${latest}`);
   if (!thread.latestRunId || (latest !== null && mark.ordinal > latest)) throw new Error(`${thread.threadId} has no run ${mark.ordinal} yet`);
   if ((mark.runId === thread.latestRunId || mark.ordinal === latest) && !isQuiet(thread)) throw new Error(`run ${mark.ordinal} of ${thread.threadId} is still running: ack it after it ends`);
   const done = known?.ordinal ?? 0;
@@ -298,10 +301,11 @@ function checkMark(thread, known, mark) {
 }
 
 function runOrdinal(runId, threadId, given) {
-  const parsed = runId.match(/^run:thread:(.+):ordinal:(\d+)$/);
-  const ordinal = parsed ? Number(parsed[2]) : given;
+  const parsed = runId.match(/^run:thread:(.+):ordinal:([1-9]\d*)$/);
+  if (runId.startsWith("run:") && !parsed) throw new Error(`malformed run id ${runId}`);
+  const ordinal = parsed ? ordinalOf(runId) : given;
   if (ordinal === null) throw new Error("--run needs --ordinal, from t3_thread_read recentRuns");
-  if (ordinal < 1) throw new Error("run ordinals start at 1");
+  if (!Number.isSafeInteger(ordinal) || ordinal < 1) throw new Error("run ordinals start at 1");
   if (parsed && decoded(parsed[1]) !== threadId) throw new Error(`${runId} is not a run of ${threadId}`);
   if (given !== null && given !== ordinal) throw new Error(`--ordinal ${given} disagrees with ${runId}`);
   return ordinal;
@@ -317,8 +321,10 @@ function endedRuns(thread, known) {
 }
 
 function ordinalOf(runId) {
-  const match = runId?.match(/:ordinal:(\d+)$/);
-  return match ? Number(match[1]) : null;
+  if (!runId?.startsWith("run:")) return null;
+  const match = runId.match(/^run:thread:(.+):ordinal:([1-9]\d*)$/);
+  if (!match || decoded(match[1]) === null || !Number.isSafeInteger(Number(match[2]))) throw new Error(`malformed run id ${runId}`);
+  return Number(match[2]);
 }
 
 function hasUnprocessedRun(thread, known) {
@@ -335,7 +341,10 @@ function withRunCounts(threads, ledger, flags, everyThread = false) {
     const needed = thread.latestRunId && (everyThread || (known && thread.latestRunId !== known.runId));
     if (!needed || thread.runCount !== undefined || flags.threads) return thread;
     const shown = t3("thread", "show", thread.threadId, "--messages", "0", "--json").thread;
-    return { ...thread, status: shown.status ?? thread.status, latestRunId: shown.latestRunId ?? thread.latestRunId, runCount: shown.runCount };
+    if (shown?.threadId !== thread.threadId || shown.group?.id !== thread.group?.id || !Number.isSafeInteger(shown.runCount) || shown.runCount < 0 || typeof shown.status !== "string"
+      || (shown.runCount === 0 ? shown.latestRunId != null : typeof shown.latestRunId !== "string" || !shown.latestRunId)
+      || (ordinalOf(shown.latestRunId) !== null && runOrdinal(shown.latestRunId, thread.threadId, shown.runCount) !== shown.runCount)) throw new Error(`inconsistent thread show for ${thread.threadId}; retry sync`);
+    return shown;
   });
 }
 
@@ -434,19 +443,23 @@ function loadProject(dir) {
   if (!dir) throw new Error("missing project home");
   const path = join(dir, "project.json");
   if (!existsSync(path)) throw new Error(`${path} not found`);
-  const project = readJson(path);
+  const project = readProject(path);
   if (!project.groupId) throw new Error(`${path} has no groupId`);
-  return { t3Projects: [], ...project };
+  return project;
 }
 
 function loadLedger(dir) {
   const path = join(dir, "state", "ledger.json");
   if (!existsSync(path)) return { version: 1, threads: {}, pending: {} };
   const hint = `Restore ${path}.bak, or move the file aside: every thread is then reported again and pending launches must be checked by hand.`;
-  const saved = readJson(path, hint);
-  const ledger = { threads: {}, pending: {}, ...saved };
-  if (!isRecord(saved) || !isLedger(ledger)) throw new Error(`${path} is not a T3 Chief ledger. ${hint}`);
-  for (const known of Object.values(ledger.threads)) known.ordinal ??= ordinalOf(known.runId) ?? 0;
+  const ledger = readJson(path, hint);
+  if (!isLedger(ledger)) throw new Error(`${path} is not a T3 Chief ledger. ${hint}`);
+  for (const known of Object.values(ledger.threads)) {
+    if (known.ordinal == null) {
+      known.ordinal = ordinalOf(known.runId) ?? 0;
+      if (known.ordinal === 0) known.runId = null;
+    }
+  }
   return ledger;
 }
 
@@ -514,7 +527,7 @@ function scanProjects(root) {
   const projects = {};
   for (const slug of readdirSync(dir)) {
     const path = join(dir, slug, "project.json");
-    if (existsSync(path)) projects[slug] = readJson(path, "Fix or remove it: no project can be trusted to own its group until then.");
+    if (existsSync(path)) projects[slug] = readProject(path);
   }
   return projects;
 }
@@ -565,8 +578,9 @@ function parseArgs(args) {
 
 function count(flags, name) {
   if (!flags[name]) return null;
-  const value = Number(one(flags[name]));
-  if (!Number.isInteger(value) || value < -1) throw new Error(`--${name} must be a whole number`);
+  const raw = flags[name];
+  const value = Array.isArray(raw) && raw.length === 1 && /^-?\d+$/.test(raw[0]) ? Number(raw[0]) : NaN;
+  if (!Number.isSafeInteger(value) || value < (name === "position" ? -1 : 0)) throw new Error(`--${name} must be a whole number`);
   return value;
 }
 
@@ -618,10 +632,27 @@ function isEntryPoint(path) {
 }
 
 function isLedger(ledger) {
-  const counts = ["ordinal", "position", "itemCount"];
-  return isRecord(ledger) && isRecord(ledger.threads) && isRecord(ledger.pending)
-    && Object.values(ledger.threads).every((known) => isRecord(known) && counts.every((key) => known[key] == null || Number.isInteger(known[key])))
-    && Object.values(ledger.pending).every(isRecord);
+  try {
+    return isRecord(ledger) && (ledger.version === undefined || ledger.version === 1) && isRecord(ledger.threads) && isRecord(ledger.pending)
+      && Object.entries(ledger.threads).every(([id, known]) => isRecord(known)
+        && ["ordinal", "position", "itemCount"].every((key) => known[key] == null || (Number.isSafeInteger(known[key]) && known[key] >= (key === "position" ? -1 : 0)))
+        && (known.runId == null || (typeof known.runId === "string" && known.runId.length > 0
+          && (!known.runId.startsWith("run:") || runOrdinal(known.runId, id, known.ordinal ?? null) > 0)))
+        && ["title", "workId", "waitingSeen"].every((key) => known[key] == null || typeof known[key] === "string"))
+      && Object.values(ledger.pending).every((entry) => isRecord(entry) && typeof entry.title === "string"
+        && typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt))
+        && (entry.told === undefined || typeof entry.told === "boolean"));
+  } catch {
+    return false;
+  }
+}
+
+function readProject(path) {
+  const project = readJson(path);
+  if (!isRecord(project) || !(project.groupId === null || (typeof project.groupId === "string" && GROUP_ID.test(project.groupId)))
+    || (project.chiefThreadId != null && typeof project.chiefThreadId !== "string")
+    || (project.t3Projects !== undefined && (!Array.isArray(project.t3Projects) || !project.t3Projects.every((item) => typeof item === "string")))) throw new Error(`${path} is not a T3 Chief project; restore it from git`);
+  return { t3Projects: [], ...project };
 }
 
 function isRecord(value) {

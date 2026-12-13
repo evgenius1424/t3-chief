@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -84,6 +84,43 @@ test("the CLI runs from a path with spaces and through the symlink that a linked
     const result = spawnSync(process.execPath, [script], { encoding: "utf8" });
     assert.equal(result.status, 2, script);
     assert.match(result.stderr, /^usage:/, script);
+  }
+});
+
+test("legacy thread show supplies the entire coherent observation", () => {
+  const listed = { threadId: "a", title: "A", status: "completed", latestRunId: "ra1", runCount: 1, itemCount: 2, waitingForInput: false, updatedAt: "old", group: { id: "g1", name: "p" } };
+  const { home, dir } = fake([listed]);
+  writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ threads: { a: { runId: "ra1", ordinal: 1 } }, pending: {} }));
+  writeFileSync(join(dir, "threads.json"), JSON.stringify([{ ...listed, latestRunId: "ra2" }]));
+  writeFileSync(join(dir, "show.json"), JSON.stringify([{ ...listed, latestRunId: "ra3", status: "running", runCount: 3, itemCount: 6, waitingForInput: true, updatedAt: "new" }]));
+  const digest = JSON.parse(printed(() => main(["sync", home])));
+  assert.deepEqual(digest.needsYou.map((t) => t.question), ["new"]);
+  assert.deepEqual(digest.ended.map((t) => [t.runId, t.latestOrdinal]), [["ra3", 3]]);
+});
+
+test("legacy latest run cannot be acknowledged with a false ordinal", () => {
+  const { home } = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "ra3", runCount: 3, itemCount: 6, group: { id: "g1", name: "p" } }]);
+  writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ threads: { a: { runId: "ra1", ordinal: 1 } }, pending: {} }));
+  let code;
+  printed(() => (code = main(["ack", home, "a", "--run", "ra3", "--ordinal", "2"])));
+  assert.equal(code, 2);
+  assert.equal(JSON.parse(readFileSync(join(home, "state", "ledger.json"))).threads.a.runId, "ra1");
+});
+
+test("baseline refuses a contradictory thread show instead of persisting an invalid run marker", () => {
+  const listed = { threadId: "a", title: "A", status: "completed", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } };
+  const { home, dir } = fake([listed]);
+  for (const fields of [
+    { latestRunId: "run:thread:a:ordinal:3", runCount: 2 },
+    { latestRunId: "run:thread:b:ordinal:2", runCount: 2 },
+    { latestRunId: null, runCount: 2 },
+    { group: { id: "g2", name: "other" } },
+  ]) {
+    writeFileSync(join(dir, "show.json"), JSON.stringify([{ ...listed, ...fields }]));
+    let code;
+    printed(() => (code = main(["ack", home, "--baseline"])));
+    assert.equal(code, 2, JSON.stringify(fields));
+    assert.equal(existsSync(join(home, "state", "ledger.json")), false);
   }
 });
 
