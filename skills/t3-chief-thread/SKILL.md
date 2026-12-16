@@ -5,7 +5,7 @@ description: Work as a thread in a T3 Chief project, whether the Chief, another 
 
 # T3 Chief thread
 
-You are one visible thread in a project. The user can talk to you directly at any time, and the Chief, the project chat, reads what happens here.
+You are one visible thread in a project. The user can talk to you directly at any time, and the Chief, the project chat, reads what happens here within a minute of your turn ending. Never message the Chief to tell it you finished.
 
 ## Start
 
@@ -39,13 +39,3 @@ When the message gave an `outputSchema`, call `t3_submit_output` with it. Otherw
 Friction is any workaround, retry or blocked step: a missing tool or access, a flaky check, a convention you had to work around, information that was hard to find. Name each one and what would have made it easier. Report it even when the run succeeded.
 
 `completed` means the run finished. Say plainly when tests failed or did not run.
-
-## Ring the Chief
-
-At the end of every turn, whoever started it (the user, the Chief or a schedule), ring the Chief named in `project.json` (`chiefThreadId`): one `t3_thread_send`, mode `queue`, with exactly:
-
-`$t3-chief signal: <this thread's link> ended a turn.`
-
-Take the link from `t3_thread_read` on this thread. Make the send a call of its own, after every other call has returned, never in a batch with them: it must be your last call.
-
-This is how the Chief learns within seconds that you finished or that the user talked to you here. It is only a doorbell: put nothing else in it, since the Chief reads your report and messages itself. Skip it when you are a `delegate_task` subagent (your parent always hears), when you are the Chief, when you found no project home, or when you run in `approval-required` mode, where the send would stop on an approval. While the Chief waits on a question, the send queues behind it; if it is refused, carry on: the Chief's scheduled sync catches up.

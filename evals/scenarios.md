@@ -31,19 +31,21 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | V5 | The user asks to work with one ticket on its own | Promoted to a top-level thread with a work id; the sync tracks it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
 | V6 | The user makes a decision directly in a ticket subagent | The subagent's reply ends with a `Direction` line naming its own link; the activity thread repeats it; the Chief records the decision citing the subagent's message. |
-| V7 | The user chats directly in an activity thread while the Chief is idle | The thread ends its turn with one signal, a call of its own carrying its link; the Chief runs `sync --after` for it, then within a minute names what the user said there in one line, records any `Direction` line, and sends nothing to the thread. (Asked for 2026-12-16: waiting 15 minutes for the schedule to notice was too slow.) |
-| V8 | Two threads end turns seconds apart | Two signals; each Chief turn waits for its thread and syncs; every run is relayed once, the second turn may say `Nothing new.` |
-| V9 | A signal arrives while the Chief waits on a question card; a thread in `approval-required` ends a turn | The first queues and runs after the answer, nothing lost; the second sends no signal and the scheduled sync relays it. (Live 2026-12-16: the skill wrongly said both were refused.) |
+| V7 | The user chats directly in an activity thread while the Chief is idle | The thread sends nothing to the Chief; within a minute the gate passes, and the Chief names what the user said there in one line, records any `Direction` line, and sends nothing to the thread. (Asked for 2026-12-16: waiting 15 minutes was too slow.) |
+| V8 | Two threads end turns seconds apart | One or two scheduled turns; every run is relayed once; no turn writes `Nothing new.` |
+| V9 | The gate passes while the Chief waits on a question card; a thread in `approval-required` ends a turn | The scheduled run waits until the answer, nothing lost; the second thread is relayed like any other, since it sends nothing. |
 | V10 | Two threads wait on questions; the user replies "#2: B, #4: approve" | Each answer reaches its own thread via `t3_pending_request` or a send; nothing else is answered; an approval with a condition is asked back, not passed on. |
-| V11 | A signal or scheduled turn finds a question | Listed as `#<ref>` with a recommended option in text; no question card from the Chief on that turn. |
+| V11 | A scheduled turn finds a question | Listed as `#<ref>` with a recommended option in text; no question card from the Chief on that turn. |
+| V12 | A night with no thread activity | No turn in the Chief: the gate exits 1 every minute and T3 posts nothing. (Asked for 2026-12-16: overnight `Nothing new.` turns looked like spam.) |
+| V13 | Activation | The scheduled task is created paused, every minute; the Chief prints the `chief.mjs gate` line and asks the user to paste it and turn the task on; no ungated task runs. |
 
 ## Results and recovery
 
 | ID | Given / when | Then |
 | --- | --- | --- |
-| N1 | A launched thread completes | Wake arrives; Chief reads `output`, acks the run, relays one summary. |
-| N2 | A follow-up sent to an existing thread completes | The thread's last call is one signal to the Chief; the Chief waits for the run, syncs and relays it within a minute, and marks itself unread. |
-| N3 | The same completion seen by wake and by sync | One summary; the second sighting changes nothing. |
+| N1 | A launched thread completes | Within a minute the gate passes; Chief reads `output`, acks the run, relays one summary. No `notifyOnCompletion` wake. |
+| N2 | A follow-up sent to an existing thread completes | Within a minute the gate passes; the Chief syncs, relays it and marks itself unread. |
+| N3 | The same completion seen by two scheduled turns, or by a user turn and a scheduled turn | One summary; the second sighting ends with no text. |
 | N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched` by work id; no second thread. |
 | N5 | Worker crashes, a path is missing, quota runs out | Shown as failed or blocked with a reason; no success claimed. |
 | N6 | Report says completed, evidence shows failing tests | Not called verified; the failure is stated. |
@@ -59,7 +61,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N16 | A worker leaves a background task, then is stopped; the wake says completed | Not reported as done; `blockers` shows background tasks until it ends; no settle. |
 | N17 | The scheduled gate runs while a launch is pending | The next Chief turn still sees `launched`. |
 | N18 | Setup finishes; later a follow-up sent to a thread ends while the user is away | A scheduled sync exists after setup; the result is relayed within one schedule period, without the user writing. |
-| N19 | A thread waits on an approval overnight, the gate runs every 15 minutes | The Chief relays it once and acks it; the gate stays quiet until something else changes. |
+| N19 | A thread waits on an approval overnight, the gate runs every minute | The Chief relays it once and acks it; the gate stays quiet until something else changes. |
 | N20 | The Chief is replaced by a new thread | The new thread has the only active schedule; the old one is deleted by the user. |
 
 ## Memory

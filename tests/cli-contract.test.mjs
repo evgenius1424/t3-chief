@@ -25,20 +25,15 @@ test("sync asks t3 thread show for the run count only of threads with a new run"
   assert.ok(dir);
 });
 
-test("sync --after returns at once for a quiet thread and polls a running one until the deadline", () => {
-  const quiet = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
-  JSON.parse(printed(() => main(["sync", quiet.home, "--after", "a"])));
-  assert.equal(quiet.calls().filter((call) => call.startsWith("thread list")).length, 1);
-
-  const busy = fake([{ threadId: "a", title: "A", status: "running", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
-  process.env.T3_CHIEF_AFTER_MS = "300";
-  try {
-    const digest = JSON.parse(printed(() => main(["sync", busy.home, "--after", "a"])));
-    assert.deepEqual(digest.joined.map((t) => t.blockers), [["run not ended"]]);
-  } finally {
-    delete process.env.T3_CHIEF_AFTER_MS;
-  }
-  assert.ok(busy.calls().filter((call) => call.startsWith("thread list")).length >= 2);
+test("gate prints a shell line that runs the quiet sync with this node and PATH", () => {
+  const { home } = fake([]);
+  const line = printed(() => main(["gate", home])).trim();
+  assert.ok(line.startsWith("PATH='"));
+  assert.ok(line.includes(`'${process.execPath}' '${CHIEF}' 'sync'`));
+  assert.ok(line.endsWith("'--quiet'"));
+  const run = spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: { ...process.env, T3_BIN: FAKE } });
+  assert.equal(run.status, 1);
+  assert.equal(run.stdout, "");
 });
 
 test("sync exits 0 whenever it prints, and 1 only for a quiet gate with nothing new", () => {
