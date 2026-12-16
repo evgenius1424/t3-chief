@@ -30,7 +30,7 @@ An activity is a topic page in memory plus the threads it lists. The page holds 
 
 ## Before you send or launch
 
-- Check the target's state. A thread waiting on a question refuses sends: surface the question instead.
+- Check the target's state. A queued send to a thread waiting on a question waits until it is answered ✓: surface the question instead.
 - A launch first: `chief.mjs pending <home> add "<title>"` prints a fresh work id. Put it in the title, `[w-xxxxxx] <goal>`, and pass it as `clientRequestId` too.
 - A launch is uncertain until sync reports it as `launched` and you ack it. If the reply was lost or you crashed, retry the same call with the same `clientRequestId` from this thread first: T3 returns the existing thread. Otherwise wait for sync.
 - `stalePending` means no listed thread carries the id. It may have been renamed, moved to another T3 project, or never created. Search with `t3_thread_search` for the id and the goal. If found, ack it by id. If not, ask the user before launching again, then `pending drop` the old id.

@@ -42,8 +42,10 @@ Friction is any workaround, retry or blocked step: a missing tool or access, a f
 
 ## Ring the Chief
 
-At the end of every turn, whoever started it (the user, the Chief or a schedule), make your last tool call a `t3_thread_send` to the Chief named in `project.json` (`chiefThreadId`), mode `queue`, with exactly:
+At the end of every turn, whoever started it (the user, the Chief or a schedule), ring the Chief named in `project.json` (`chiefThreadId`): one `t3_thread_send`, mode `queue`, with exactly:
 
 `$t3-chief signal: <this thread's link> ended a turn.`
 
-This is how the Chief learns within seconds that you finished or that the user talked to you here. It is only a doorbell: put nothing else in it, since the Chief reads your report and messages itself. Skip it when you are a `delegate_task` subagent (your parent always hears), when you are the Chief, or when you found no project home. If the send is refused, because the Chief waits on a question or runs in a narrower mode than you, carry on: the Chief's scheduled sync catches up.
+Take the link from `t3_thread_read` on this thread. Make the send a call of its own, after every other call has returned, never in a batch with them: it must be your last call.
+
+This is how the Chief learns within seconds that you finished or that the user talked to you here. It is only a doorbell: put nothing else in it, since the Chief reads your report and messages itself. Skip it when you are a `delegate_task` subagent (your parent always hears), when you are the Chief, when you found no project home, or when you run in `approval-required` mode, where the send would stop on an approval. While the Chief waits on a question, the send queues behind it; if it is refused, carry on: the Chief's scheduled sync catches up.
