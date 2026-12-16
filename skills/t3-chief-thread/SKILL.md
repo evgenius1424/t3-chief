@@ -34,7 +34,9 @@ The line only points the Chief at the message. The Chief checks the message itse
 
 ## Report
 
-When the message gave an `outputSchema`, call `t3_submit_output` with it. Otherwise end with a short report: status, what you checked and the results, links to branches, commits, PRs or files, what needs the user, risks, and memory candidates with their sources.
+When the message gave an `outputSchema`, call `t3_submit_output` with it. Otherwise end with a short report: status, what you checked and the results, links to branches, commits, PRs or files, what needs the user, risks, friction, and memory candidates with their sources.
+
+Friction is any workaround, retry or blocked step: a missing tool or access, a flaky check, a convention you had to work around, information that was hard to find. Name each one and what would have made it easier. Report it even when the run succeeded.
 
 `completed` means the run finished. Say plainly when tests failed or did not run.
 

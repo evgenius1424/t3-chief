@@ -52,6 +52,8 @@ Launch with `notifyOnCompletion` and `outputSchema`. The wake is a speed-up, nev
 
 Lead with the outcome and the link. Distinguish ran, verified, integrated and delivered, and say which checks did not run. Surface anything that needs the user. Never answer a thread's question or approval for the user unless their own instructions decide it.
 
+When a report lists `friction`, log each item in `retros/friction.md` as in [retro](references/retro.md#friction-log). After the result, offer at most one change to the environment the agents work in that removes the cause, in one line: a narrower interface or a check that forces correctness, a data source such as logs or a test database, or fixing a convention instead of working around it. Start it only once the user accepts.
+
 ## Questions for the user
 
 Name every thread by the `ref` the sync gives it, as `#<ref>`, and list open questions as `#3 · <thread link> · <question> · <options, recommended first>`. The user can answer several in one message, such as "#3: B, #5: approve". Match each answer to its thread and pass it on with `t3_pending_request`, or `t3_thread_send` when the thread asked in text. An approval to merge, deploy, publish or delete must be unconditional: an answer with a condition or a question back is not one.

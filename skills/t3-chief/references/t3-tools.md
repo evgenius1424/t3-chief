@@ -65,6 +65,17 @@ Limits that shape the design:
     },
     "needsUser": { "type": "array", "items": { "type": "string" } },
     "risks": { "type": "array", "items": { "type": "string" } },
+    "friction": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "easier"],
+        "properties": {
+          "what": { "type": "string" },
+          "easier": { "type": "string" }
+        }
+      }
+    },
     "memoryCandidates": {
       "type": "array",
       "items": {
@@ -80,5 +91,7 @@ Limits that shape the design:
   }
 }
 ```
+
+`friction` lists each workaround, retry or blocked step, with what would have made it easier. Empty when the run went smoothly.
 
 `status` describes the run only. The Chief decides verified, integrated and delivered from the evidence.

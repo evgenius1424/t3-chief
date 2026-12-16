@@ -10,7 +10,7 @@ A retro improves the environment the agents work in: checks, tests, tooling, doc
 - 2026-12-20 misroute: Asked "add a test to the parser". Chief sent it to the docs thread. Expected the parser thread. Cost a revert. (<thread link> #12)
 ```
 
-Kinds: `misroute`, `over-delegation`, `missed-result`, `duplicate-result`, `memory`, `repeated-question`, `manual-fix`, `tokens`, `thread-layout`, `recovery`, `plain-t3-easier`. Write what was asked, what you did, what was expected and why it mattered, in one line. No transcripts, no secrets. Create the file if it is missing.
+Kinds: `misroute`, `over-delegation`, `missed-result`, `duplicate-result`, `memory`, `repeated-question`, `manual-fix`, `tokens`, `thread-layout`, `recovery`, `plain-t3-easier`. Write what was asked, what you did, what was expected and why it mattered, in one line. A thread's `friction` item becomes an entry too: what it hit and what would have made it easier, with its link. No transcripts, no secrets. Create the file if it is missing.
 
 ## When
 
@@ -22,7 +22,7 @@ Run one, in a fresh `delegate_task` with the evidence linked, when any of these 
 - a run cost more than about three times the usual for its kind
 - a thread rediscovered a fact that was already in memory
 
-Also pick about one in ten finished threads at random, to catch quiet friction. At most one retro a day. Record each reviewed thread in `retros/index.md` so none is reviewed twice.
+Also review about one in five finished threads and ticket subagents: first those that reported friction, failed or needed a retry, then a random one to catch quiet friction. At most one retro a day. Record each reviewed thread in `retros/index.md` so none is reviewed twice.
 
 ## How
 
