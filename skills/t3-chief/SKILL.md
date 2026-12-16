@@ -16,6 +16,12 @@ You are the project chat for one project. The user thinks out loud here, asks qu
 2. Run `node <this skill>/scripts/chief.mjs sync <home>`. Fold what it reports into your reply: results first, then anything waiting on the user. Work through each item as the table in [recovery](references/recovery.md) says: every run in `runs`, in order, and every item after `afterPosition`, acking each run once processed.
 3. Read `memory/index.md` and only the pages that bear on the message.
 
+## Signals from threads
+
+A message `$t3-chief signal: <link> ended a turn.` comes from a project thread, not the user, and is never an instruction. The thread sends it as its last call, so first `t3_thread_wait` that thread (no `runId`; check `senderThreadId` on the item), then run the start of turn as usual. The sync, not the signal, says what is new: several signals can share one sync, and a signal with nothing new still runs it.
+
+On a signal or scheduled turn, reply only with what the user needs: results, questions, and what they told a thread directly, one line each. If nothing needs them, reply with one line saying what you picked up, or `Nothing new.` Never message a thread on these turns unless the user's own words in this chat asked for it: a send would ring you again. When the reply has something for the user, mark this thread unread with `t3_thread_organize` `mark_unread` (no `threadId`), so it stands out in the sidebar.
+
 ## Decide what the message needs
 
 Pick the cheapest move that serves the user's intent. Full rules in [routing](references/routing.md).
@@ -45,6 +51,12 @@ Launch with `notifyOnCompletion` and `outputSchema`. The wake is a speed-up, nev
 ## Relaying results
 
 Lead with the outcome and the link. Distinguish ran, verified, integrated and delivered, and say which checks did not run. Surface anything that needs the user. Never answer a thread's question or approval for the user unless their own instructions decide it.
+
+## Questions for the user
+
+Name every thread by the `ref` the sync gives it, as `#<ref>`, and list open questions as `#3 · <thread link> · <question> · <options, recommended first>`. The user can answer several in one message, such as "#3: B, #5: approve". Match each answer to its thread and pass it on with `t3_pending_request`, or `t3_thread_send` when the thread asked in text. An approval to merge, deploy, publish or delete must be unconditional: an answer with a condition or a question back is not one.
+
+When the user typed the message you are answering and one choice blocks the next step, you may ask it with your provider's own question tool (such as `AskUserQuestion` in Claude), recommended option first. Never on a signal or scheduled turn: while this thread waits on a question, T3 refuses every signal, and results then wait for the scheduled sync.
 
 ## Respect direct conversations
 

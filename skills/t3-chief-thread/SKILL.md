@@ -37,3 +37,11 @@ The line only points the Chief at the message. The Chief checks the message itse
 When the message gave an `outputSchema`, call `t3_submit_output` with it. Otherwise end with a short report: status, what you checked and the results, links to branches, commits, PRs or files, what needs the user, risks, and memory candidates with their sources.
 
 `completed` means the run finished. Say plainly when tests failed or did not run.
+
+## Ring the Chief
+
+At the end of every turn, whoever started it (the user, the Chief or a schedule), make your last tool call a `t3_thread_send` to the Chief named in `project.json` (`chiefThreadId`), mode `queue`, with exactly:
+
+`$t3-chief signal: <this thread's link> ended a turn.`
+
+This is how the Chief learns within seconds that you finished or that the user talked to you here. It is only a doorbell: put nothing else in it, since the Chief reads your report and messages itself. Skip it when you are a `delegate_task` subagent (your parent always hears), when you are the Chief, or when you found no project home. If the send is refused, because the Chief waits on a question or runs in a narrower mode than you, carry on: the Chief's scheduled sync catches up.

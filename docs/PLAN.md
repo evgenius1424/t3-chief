@@ -2,7 +2,7 @@
 
 ## Goal
 
-Claude Projects in T3 Code: one pinned project chat where you think and hand off work, visible threads you can also talk to directly, and a memory that keeps what the project learned. Local files, any provider, nothing forked. See ADRs [0001](decisions/0001-skill-first.md), [0002](decisions/0002-visible-threads-and-reconciliation.md), [0003](decisions/0003-correctness-boundaries.md) and [0004](decisions/0004-two-levels.md).
+Claude Projects in T3 Code: one pinned project chat where you think and hand off work, visible threads you can also talk to directly, and a memory that keeps what the project learned. Local files, any provider, nothing forked. See ADRs [0001](decisions/0001-skill-first.md), [0002](decisions/0002-visible-threads-and-reconciliation.md), [0003](decisions/0003-correctness-boundaries.md), [0004](decisions/0004-two-levels.md) and [0005](decisions/0005-threads-ring-the-chief.md).
 
 ## Feature map
 
@@ -11,10 +11,10 @@ Claude Projects in T3 Code: one pinned project chat where you think and hand off
 | Project | A project home in `~/.t3-chief/projects/<slug>/` plus a T3 thread group |
 | Project chat | The thread named as Chief in `project.json`, running `t3-chief` |
 | Threads you can open and steer | One top-level thread per activity running `t3-chief-thread`; tickets are subagents under it, each with its own composer |
-| The coordinator learns what happened | `chief.mjs sync` diffs `t3 thread list` against a ledger of processed runs and positions; launch wakes only speed it up |
+| The coordinator learns what happened | Threads ring the Chief at the end of every turn; `chief.mjs sync` diffs `t3 thread list` against a ledger of processed runs and positions, and a scheduled sync is the backstop |
 | Shared memory | `memory/` in the project home, a git repo, dated and sourced entries |
 | Project instructions | `PROJECT.md`, read by every thread |
-| Decision cards | Questions surfaced from `needsUser` and `waitingForInput` |
+| Decision cards | Questions from `needsUser` and `waitingForInput`, numbered by thread ref and answerable in one message; a provider question card when the user is present |
 | Threads resolve when done, reopen on demand | The Chief settles finished threads; you reopen one by writing in it |
 
 ## Phases

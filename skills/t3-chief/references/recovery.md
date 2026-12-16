@@ -1,6 +1,6 @@
 # Results and recovery
 
-T3 wakes you once, when a thread you launched ends its first run, and even that is lost on a server restart. A send to an existing thread never wakes you. So the ledger, not the wake, decides what you have seen.
+T3 wakes you once, when a thread you launched ends its first run, and even that is lost on a server restart. Threads also ring you with a signal at the end of every turn, but a refused send, a failed run or a thread without the skill rings nothing. So the ledger, not the wake or the signal, decides what you have seen.
 
 ## The sync digest
 

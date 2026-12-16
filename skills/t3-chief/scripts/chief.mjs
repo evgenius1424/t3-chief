@@ -181,8 +181,8 @@ export function diff(project, ledger, threads, now, all = threads) {
 
   for (const thread of threads) {
     live.add(thread.threadId);
-    const summary = summarize(thread);
     const known = ledger.threads[thread.threadId];
+    const summary = { ...summarize(thread), ref: known?.ref ?? null };
     if (thread.waitingForInput) digest.needsYou.push({ ...summary, question: waitingMark(thread), told: known?.waitingSeen === waitingMark(thread) });
     if (!known) {
       digest.joined.push(summary);
@@ -278,6 +278,7 @@ function record(ledger, thread, mark, groupId) {
   const newer = mark.ordinal !== null && mark.ordinal >= (known.ordinal ?? 0);
   ledger.threads[thread.threadId] = {
     title: thread.title,
+    ref: known.ref ?? nextRef(ledger),
     workId,
     runId: newer ? mark.runId : known.runId ?? null,
     ordinal: newer ? mark.ordinal : known.ordinal ?? 0,
@@ -342,6 +343,11 @@ function withRunCounts(threads, ledger, flags, everyThread = false) {
 function highest(...values) {
   const numbers = values.filter((value) => typeof value === "number" && !Number.isNaN(value));
   return numbers.length === 0 ? null : Math.max(...numbers);
+}
+
+function nextRef(ledger) {
+  ledger.lastRef = (ledger.lastRef ?? 0) + 1;
+  return ledger.lastRef;
 }
 
 function mintWorkId(ledger) {

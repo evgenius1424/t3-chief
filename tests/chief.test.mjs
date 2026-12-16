@@ -61,7 +61,21 @@ test("ack records the read position for one thread", () => {
   main(["ack", home, "a", "--run", "r1", "--ordinal", "1", "--threads", FIXTURE]);
   main(["ack", home, "a", "--run", "r2", "--ordinal", "2", "--position", "11", "--items", "12", "--threads", FIXTURE]);
   const ledger = JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
-  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", workId: null, runId: "r2", ordinal: 2, position: 11, itemCount: 12 });
+  assert.deepEqual(ledger.threads.a, { title: "[w-1] German extraction research", ref: 1, workId: null, runId: "r2", ordinal: 2, position: 11, itemCount: 12 });
+});
+
+test("each tracked thread gets a short ref that the digest carries and that is never reused", () => {
+  const home = projectHome();
+  main(["ack", home, "--baseline", "--threads", FIXTURE]);
+  const ledger = () => JSON.parse(readFileSync(join(home, "state", "ledger.json"), "utf8"));
+  assert.deepEqual(Object.values(ledger().threads).map((t) => t.ref), [1, 2, 3]);
+  const [question] = diff(PROJECT, ledger(), groupOnly(), NOW).needsYou;
+  assert.deepEqual([question.threadId, question.ref], ["c", 3]);
+  main(["ack", home, "a", "--threads", emptyThreads(home)]);
+  assert.equal(ledger().threads.a, undefined);
+  main(["ack", home, "a", "--threads", FIXTURE]);
+  assert.equal(ledger().threads.a.ref, 4);
+  assert.equal(ledger().threads.c.ref, 3);
 });
 
 test("memory lint checks sources, user-only kinds and the index", () => {
@@ -150,3 +164,9 @@ test("ack registers a hand-started thread even when groups are off, and its runs
   main(["ack", home, "m", "--run", "r2", "--ordinal", "2", "--items", "4", "--threads", file]);
   assert.equal(main(["sync", home, "--threads", file, "--quiet"]), 1);
 });
+
+function emptyThreads(home) {
+  const path = join(home, "none.json");
+  writeFileSync(path, "[]");
+  return path;
+}

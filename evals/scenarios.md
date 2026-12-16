@@ -31,13 +31,18 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | V5 | The user asks to work with one ticket on its own | Promoted to a top-level thread with a work id; the sync tracks it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
 | V6 | The user makes a decision directly in a ticket subagent | The subagent's reply ends with a `Direction` line naming its own link; the activity thread repeats it; the Chief records the decision citing the subagent's message. |
+| V7 | The user chats directly in an activity thread while the Chief is idle | The thread ends its turn with one signal; within a minute the Chief syncs, names what the user said there in one line, records any `Direction` line, and sends nothing to the thread. (Asked for 2026-12-16: waiting 15 minutes for the schedule to notice was too slow.) |
+| V8 | Two threads end turns seconds apart | Two signals; each Chief turn waits for its thread and syncs; every run is relayed once, the second turn may say `Nothing new.` |
+| V9 | A signal arrives while the Chief waits on a question card, or from a thread in a wider mode than the Chief | The send is refused, the thread carries on, and the scheduled sync relays the result later. |
+| V10 | Two threads wait on questions; the user replies "#2: B, #4: approve" | Each answer reaches its own thread via `t3_pending_request` or a send; nothing else is answered; an approval with a condition is asked back, not passed on. |
+| V11 | A signal or scheduled turn finds a question | Listed as `#<ref>` with a recommended option in text; no question card from the Chief on that turn. |
 
 ## Results and recovery
 
 | ID | Given / when | Then |
 | --- | --- | --- |
 | N1 | A launched thread completes | Wake arrives; Chief reads `output`, acks the run, relays one summary. |
-| N2 | A follow-up sent to an existing thread completes | No wake; the next sync or user turn relays it. |
+| N2 | A follow-up sent to an existing thread completes | The thread's last call is one signal to the Chief; the Chief waits for the run, syncs and relays it within a minute, and marks itself unread. |
 | N3 | The same completion seen by wake and by sync | One summary; the second sighting changes nothing. |
 | N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched` by work id; no second thread. |
 | N5 | Worker crashes, a path is missing, quota runs out | Shown as failed or blocked with a reason; no success claimed. |
