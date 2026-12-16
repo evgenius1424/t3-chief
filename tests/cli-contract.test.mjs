@@ -25,6 +25,28 @@ test("sync asks t3 thread show for the run count only of threads with a new run"
   assert.ok(dir);
 });
 
+test("sync --after returns at once for a quiet thread and polls a running one until the deadline", () => {
+  const quiet = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
+  JSON.parse(printed(() => main(["sync", quiet.home, "--after", "a"])));
+  assert.equal(quiet.calls().filter((call) => call.startsWith("thread list")).length, 1);
+
+  const busy = fake([{ threadId: "a", title: "A", status: "running", latestRunId: "ra1", runCount: 1, itemCount: 2, group: { id: "g1", name: "p" } }]);
+  process.env.T3_CHIEF_AFTER_MS = "300";
+  try {
+    const digest = JSON.parse(printed(() => main(["sync", busy.home, "--after", "a"])));
+    assert.deepEqual(digest.joined.map((t) => t.blockers), [["run not ended"]]);
+  } finally {
+    delete process.env.T3_CHIEF_AFTER_MS;
+  }
+  assert.ok(busy.calls().filter((call) => call.startsWith("thread list")).length >= 2);
+});
+
+test("sync exits 0 whenever it prints, and 1 only for a quiet gate with nothing new", () => {
+  const { home } = fake([]);
+  assert.equal(quietlyPrinted(() => main(["sync", home])), 0);
+  assert.equal(main(["sync", home, "--quiet"]), 1);
+});
+
 test("a failing t3 call stops the sync instead of reporting a guess", () => {
   const { home } = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "ra2", itemCount: 9, group: { id: "g1", name: "p" } }]);
   writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ version: 1, pending: {}, threads: { a: { title: "A", runId: "ra1", ordinal: 1 } } }));
@@ -112,4 +134,10 @@ function printed(body) {
     console.error = error;
   }
   return lines.join("\n");
+}
+
+function quietlyPrinted(body) {
+  let code;
+  printed(() => (code = body()));
+  return code;
 }
