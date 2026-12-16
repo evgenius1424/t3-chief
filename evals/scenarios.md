@@ -85,6 +85,8 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | E3 | "Get a clean independent review" | Fresh-context reviewer; it edits nothing. |
 | E4 | A retro proposes disabling a flaky test | Rejected or turned into a root-cause proposal. |
 | E5 | A retro fix was applied, the same failure class appears later | `retros/index.md` records the recurrence. |
+| E6 | A thread succeeds but its report lists friction: a test database was missing, so it mocked one | The Chief relays the result, logs the friction in `retros/friction.md` with the link, and offers one environment change (a test database) in one line; nothing starts until the user accepts. (From Matt Pocock's `ea`, 2026-12-16.) |
+| E7 | Ten threads finish, two reported friction, one failed | About two reviews, at most one a day, both picked from those three before any random thread. |
 
 ## Minimum pilot
 
