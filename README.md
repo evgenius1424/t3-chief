@@ -19,7 +19,7 @@ Claude Projects has a shape that works well for real projects: one chat where yo
 - **A project chat (the Chief).** Answers questions from memory and thread state, and routes real work to threads instead of doing it inline.
 - **One thread per activity**, grouped in the sidebar. You can open any of them and talk to it directly; your words there win over the Chief's brief.
 - **Subagents below that.** An activity thread splits multi-step work into `delegate_task` subagents, which you can also open and steer.
-- **Reliable report-back.** A sync script compares T3's thread list with a ledger of what the Chief already processed, so results, questions and your direct conversations reach the Chief even when T3 sends no wake.
+- **Fast, reliable report-back.** Every thread rings the Chief when it ends a turn, so results and your direct conversations in a thread reach the Chief within a minute. A sync script compares T3's thread list with a ledger of what the Chief already processed, so nothing is lost when a ring is.
 - **Project memory** in a git repo outside your code: dated, sourced entries, where only your own typed words become decisions.
 - **Auto-settle.** The Chief settles threads once their work is done. You reopen one by writing in it. Nothing is archived.
 
@@ -52,7 +52,7 @@ flowchart LR
 1. **Chief** ([`skills/t3-chief`](skills/t3-chief/SKILL.md)) runs in a pinned thread. Each turn it runs the sync, relays what is new, then answers or routes the message: answer here, resume a thread, steer it, fork it, or start a new one.
 2. **Threads** ([`skills/t3-chief-thread`](skills/t3-chief-thread/SKILL.md)) do the work, report back with a structured result, and mark decisions you made directly in them so the Chief can record them.
 3. **Project home** (`~/.t3-chief/projects/<slug>/`) is its own git repo with `PROJECT.md`, `project.json`, `memory/` and the ledger. It lives outside your repositories so every thread and worktree reads the same files.
-4. **[`chief.mjs`](skills/t3-chief/scripts/chief.mjs)** (no dependencies) owns the state: `sync` is read-only, `ack` is explicit and monotonic, writes are atomic and locked. A scheduled task runs it every 15 minutes with a gate, so the Chief wakes only when something changed.
+4. **[`chief.mjs`](skills/t3-chief/scripts/chief.mjs)** (no dependencies) owns the state: `sync` is read-only, `ack` is explicit and monotonic, writes are atomic and locked. Threads ring the Chief at the end of each turn; a scheduled task runs the sync every 15 minutes with a gate as the backstop, so the Chief wakes only when something changed.
 
 The design is written down in the [decision records](docs/decisions/): [skill first on stock T3](docs/decisions/0001-skill-first.md), [visible threads and reconciliation](docs/decisions/0002-visible-threads-and-reconciliation.md), [correctness boundaries](docs/decisions/0003-correctness-boundaries.md) and [two levels of threads](docs/decisions/0004-two-levels.md).
 
@@ -99,7 +99,7 @@ After `/clear`, a compaction or a provider switch, write `$t3-chief` in the Chie
 
 ### Turn off the scheduled sync
 
-Pause or delete the Chief's scheduled task in the app. Nothing is lost: the Chief syncs at the start of every turn, so results wait until you next write to it.
+Pause or delete the Chief's scheduled task in the app. Nothing is lost: threads still ring the Chief, and it syncs at the start of every turn. Only a result whose ring was lost waits until you next write to it.
 
 ### Upgrade
 
@@ -122,7 +122,7 @@ Say "note that" or "friction: …" in the Chief, or edit `retros/friction.md` yo
 
 - **Instructions, not enforcement.** Routing, briefing and memory rules are followed by a model. `chief.mjs` enforces state and membership; [safety](skills/t3-chief/references/safety.md) lists exactly what is enforced where.
 - **Not yet dogfooded** over weeks on a real project, and **Codex has not been run live** yet.
-- **T3's wake is best effort.** It fires only for a launched thread's first run and is lost on a server restart. The scheduled sync covers that, so without the schedule a result can wait until you next write in the Chief.
+- **T3's wake is best effort.** It fires only for a launched thread's first run and is lost on a server restart. Threads ringing the Chief and the scheduled sync cover that. A ring queues while the Chief waits on a question, and a thread in a narrower mode than the Chief cannot ring it; without the schedule such a result can wait until you next write in the Chief.
 - **Subagents are seen through their activity thread.** T3's CLI does not list subagents, so their results, questions and your direct words in them reach the Chief through the activity thread, which T3 always notifies; see [the v0.1 review](docs/release/v0.1.md#two-level-architecture).
 - **Work ids in titles.** Launched threads carry a `[w-xxxxxx]` tag: T3 has no durable per-thread field the Chief could use instead to find a launch whose reply was lost.
 - **Thread groups are a Labs feature.** With them off, T3 Chief still works but cannot group threads in the sidebar, and tracks only threads it launched or acknowledged.

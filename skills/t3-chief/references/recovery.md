@@ -1,10 +1,10 @@
 # Results and recovery
 
-T3 wakes you once, when a thread you launched ends its first run, and even that is lost on a server restart. A send to an existing thread never wakes you. So the ledger, not the wake, decides what you have seen.
+T3 wakes you once, when a thread you launched ends its first run, and even that is lost on a server restart. Threads also ring you with a signal at the end of every turn, but a refused send, a failed run, a thread in `approval-required` or a thread without the skill rings nothing. So the ledger, not the wake or the signal, decides what you have seen.
 
 ## The sync digest
 
-`chief.mjs sync <home>` prints JSON and exits 0 when something new needs you, 1 when nothing does, 2 on error. It never writes: running it as a scheduler gate or twice in a row changes nothing.
+`chief.mjs sync <home>` prints JSON and exits 0, or 2 on error. With `--quiet`, the scheduler gate, it prints nothing and exits 0 when something new needs you, 1 when nothing does. With `--after <thread id>` it first waits up to 45 seconds for that thread's run to end. It never writes: running it as a scheduler gate or twice in a row changes nothing.
 
 | Field | Meaning | What to do |
 | --- | --- | --- |
