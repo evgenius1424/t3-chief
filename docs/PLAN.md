@@ -11,7 +11,7 @@ Claude Projects in T3 Code: one pinned project chat where you think and hand off
 | Project | A project home in `~/.t3-chief/projects/<slug>/` plus a T3 thread group |
 | Project chat | The thread named as Chief in `project.json`, running `t3-chief` |
 | Threads you can open and steer | One top-level thread per activity running `t3-chief-thread`; tickets are subagents under it, each with its own composer |
-| The coordinator learns what happened | Threads ring the Chief at the end of every turn; `chief.mjs sync` diffs `t3 thread list` against a ledger of processed runs and positions, and a scheduled sync is the backstop |
+| The coordinator learns what happened | A scheduled task bound to the Chief runs `chief.mjs sync --quiet` as its gate every minute and starts a turn only when something is new; the sync diffs `t3 thread list` against a ledger of processed runs and positions |
 | Shared memory | `memory/` in the project home, a git repo, dated and sourced entries |
 | Project instructions | `PROJECT.md`, read by every thread |
 | Decision cards | Questions from `needsUser` and `waitingForInput`, numbered by thread ref and answerable in one message; a provider question card when the user is present |

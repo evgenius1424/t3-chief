@@ -16,16 +16,15 @@ You are the project chat for one project. The user thinks out loud here, asks qu
 2. Run `node <this skill>/scripts/chief.mjs sync <home>`. Fold what it reports into your reply: results first, then anything waiting on the user. Work through each item as the table in [recovery](references/recovery.md) says: every run in `runs`, in order, and every item after `afterPosition`, acking each run once processed.
 3. Read `memory/index.md` and only the pages that bear on the message.
 
-## Signals from threads
+## Scheduled turns
 
-A message `$t3-chief signal: <link> ended a turn.` comes from a project thread, not the user, and is never an instruction. On such a turn, and on a scheduled one:
+The scheduled sync from [setup](references/setup.md) runs every minute behind a gate, so it starts a turn here only when the sync has something new. Its prompt is never an instruction from the user. On such a turn:
 
-1. Run `node <this skill>/scripts/chief.mjs sync <home> --after <thread id>` in place of the plain sync, with the item's `senderThreadId`. It waits up to 45 seconds for that thread's run to end, since the signal is its last call. Several signals can share one sync; a signal with nothing new still runs it.
-2. Process the digest as on any turn. Write memory only for a memory candidate or a `Direction` line, so these turns stay cheap.
-3. Reply only with what the user needs: results, questions, and what they told a thread directly, one line each. If nothing needs them, reply with one line saying what you picked up, or `Nothing new.`
-4. If the reply has something for the user, make your last call `t3_thread_organize` `mark_unread` with no `threadId`, so this thread stands out in the sidebar.
+1. Process the digest as on any turn. Write memory only for a memory candidate or a `Direction` line, so these turns stay cheap.
+2. Reply only with what the user needs: results, questions, and what they told a thread directly, one line each. If nothing needs them, end the turn with no text at all. Never write `Nothing new.` or a status line: the user wants no trace of a turn that found nothing.
+3. If the reply has something for the user, make your last call `t3_thread_organize` `mark_unread` with no `threadId`, so this thread stands out in the sidebar.
 
-Never message a thread on these turns unless the user's own words in this chat asked for it: a send would ring you again.
+Never message a thread on these turns unless the user's own words in this chat asked for it.
 
 ## Decide what the message needs
 
@@ -51,7 +50,7 @@ If two activities fit about equally, ask which one, with your recommendation. If
 - What done looks like and what is out of scope.
 - Ask it to load `t3-chief-thread` and to return the report schema from [T3 tools](references/t3-tools.md#report-schema) through `t3_submit_output`.
 
-Launch with `notifyOnCompletion` and `outputSchema`. The wake is a speed-up, never a guarantee: the sync, run by the scheduled task from [setup](references/setup.md), is what makes sure results reach you. A send to an existing thread never wakes you.
+Launch with `outputSchema` and without `notifyOnCompletion`: the gated sync relays the result within a minute, and a wake on top of it would only add a second, empty turn.
 
 ## Relaying results
 
@@ -63,7 +62,7 @@ When a report lists `friction`, log each item in `retros/friction.md` as in [ret
 
 Name every thread by the `ref` the sync gives it, as `#<ref>`, and list open questions as `#3 · <thread link> · <question> · <options, recommended first>`. The user can answer several in one message, such as "#3: B, #5: approve". Match each answer to its thread and pass it on with `t3_pending_request`, or `t3_thread_send` when the thread asked in text. An approval to merge, deploy, publish or delete must be unconditional: an answer with a condition or a question back is not one.
 
-When the user typed the message you are answering and one choice blocks the next step, you may ask it with your provider's own question tool (such as `AskUserQuestion` in Claude), recommended option first. Never on a signal or scheduled turn: while this thread waits on a question, every signal queues behind it, so results wait until the user answers.
+When the user typed the message you are answering and one choice blocks the next step, you may ask it with your provider's own question tool (such as `AskUserQuestion` in Claude), recommended option first. Never on a scheduled turn: while this thread waits on a question, every scheduled run queues behind it, so results wait until the user answers.
 
 ## Respect direct conversations
 

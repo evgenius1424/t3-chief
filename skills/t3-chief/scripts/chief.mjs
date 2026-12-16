@@ -9,8 +9,6 @@ import { fileURLToPath } from "node:url";
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
 export const STALE_PENDING_MS = 10 * 60 * 1000;
 export const T3_TIMEOUT_MS = 60 * 1000;
-export const AFTER_WAIT_MS = 45 * 1000;
-export const AFTER_POLL_MS = 2 * 1000;
 export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
 export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
 export const USER_SOURCES = ["web", "mobile"];
@@ -21,13 +19,14 @@ export const FRICTION_TEMPLATE = "# Friction log\n\nOne entry per real problem: 
 const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
   chief.mjs home <group id>
-  chief.mjs sync <home> [--after <thread id>] [--threads <file>] [--quiet]
+  chief.mjs sync <home> [--threads <file>] [--quiet]
+  chief.mjs gate <home>
   chief.mjs ack <home> (<thread id> [--run <run id> [--ordinal <n>]] [--position <n>] [--items <n>] [--question <mark>] | --baseline) [--threads <file>]
   chief.mjs pending <home> (add <title> | drop <work id> | told <work id>)
   chief.mjs classify [<t3_thread_read result file>]
   chief.mjs lint <home>`;
 
-const COMMANDS = { init, home, sync, ack, pending, classify: classifyCommand, lint };
+const COMMANDS = { init, home, sync, gate, ack, pending, classify: classifyCommand, lint };
 
 if (isEntryPoint(process.argv[1])) {
   process.exitCode = main(process.argv.slice(2));
@@ -94,7 +93,7 @@ export function home({ positional: [groupId] }) {
 export function sync({ positional: [dir], flags }) {
   const project = loadProject(dir);
   const ledger = loadLedger(dir);
-  const all = flags.after ? untilQuiet(project, flags, one(flags.after)) : loadThreads(project, flags);
+  const all = loadThreads(project, flags);
   const threads = withRunCounts(members(project, ledger, all), ledger, flags);
   const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all) };
   if (!flags.quiet) {
@@ -102,6 +101,13 @@ export function sync({ positional: [dir], flags }) {
     return 0;
   }
   return hasNews(digest) ? 0 : 1;
+}
+
+export function gate({ positional: [dir] }) {
+  loadProject(dir);
+  const script = fileURLToPath(import.meta.url);
+  const words = [process.execPath, script, "sync", realpathSync(dir), "--quiet"];
+  console.log(`PATH=${shellQuote(process.env.PATH ?? "")} ${words.map(shellQuote).join(" ")}`);
 }
 
 export function ack({ positional: [dir, threadId], flags }) {
@@ -369,16 +375,6 @@ function groupsVisible(all) {
 
 function loadThreads(project, flags) {
   return flags.threads ? readJson(one(flags.threads)) : project.t3Projects.flatMap(listThreads);
-}
-
-function untilQuiet(project, flags, threadId) {
-  const deadline = Date.now() + Number(process.env.T3_CHIEF_AFTER_MS ?? AFTER_WAIT_MS);
-  for (;;) {
-    const all = loadThreads(project, flags);
-    const thread = all.find((candidate) => candidate.threadId === threadId);
-    if (!thread || isQuiet(thread) || Date.now() >= deadline) return all;
-    sleep(Math.min(AFTER_POLL_MS, Math.max(0, deadline - Date.now())));
-  }
 }
 
 function listThreads(t3Project) {
@@ -659,4 +655,8 @@ function decoded(text) {
 
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function shellQuote(word) {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
 }
