@@ -13,9 +13,10 @@ Results reach you through one path: a scheduled task runs `chief.mjs sync --quie
 | `changed` | New items after the processed position, no new run | Read from `afterPosition`; look for the user's own words |
 | `joined` | A member the ledger does not know, often one the user started | Read it, add it to a topic page, then `ack` it |
 | `left` | A known thread left the group or disappeared | Note it on its topic page, then `ack` it: that drops it |
-| `launched` | A pending work id now matches a thread title | `ack` the thread; that records the work id and clears the pending entry |
+| `launched` | A pending launch now matches a thread: by title in this project's group, or by the work id in its title | `ack` the thread; that records the work id and clears the pending entry |
 | `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Once you have told the user, `pending <home> told <work id>`. Never relaunch without the user |
 | `groupsVisible: false` | No listed thread has a group, so only this project's acked threads and own work ids are tracked | Mention it once. `ack` a thread the user started by hand to track it |
+| `plainTitles` | `true` when this Chief is in the project's group, so launched threads are too | Launch with plain titles when `true`, with the `[w-xxxxxx]` prefix when `false` |
 | `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests` | Never settle while any is listed |
 
 A question you relayed and a stale launch you warned about stay in the digest with `told: true` but no longer wake the scheduled task, so they cost no tokens until something else changes. A run ack never marks a question as told: only `--question` with the mark you relayed does, so a question that arrives after your read still wakes you.
@@ -59,7 +60,7 @@ The user does not settle threads by hand. Unless `PROJECT.md` says `Auto-settle 
 - `needsUser` is empty and it has no pending question, approval, queued message or background task.
 - No message from the user in it is unanswered.
 
-First put its link on the activity's topic page. Then tell the user in one line: "Settled [w-abc] (done, merged); write in it to reopen."
+First put its link on the activity's topic page. Then tell the user in one line: "Settled <thread link> (done, merged); write in it to reopen."
 
 Never settle the Chief or a pinned thread. Never archive: an archived thread refuses messages. A settled thread keeps its history, and a message to it starts a run and unsettles it ✓; the next sync shows it under `changed`. Do not settle it again until a new report says done.
 

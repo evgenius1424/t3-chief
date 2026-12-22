@@ -45,7 +45,7 @@ If two activities fit about equally, ask which one, with your recommendation. If
 
 - An opening line saying it is sent on the user's behalf from the project chat. Threads may refuse tasks that look agent-made.
 - The user's words verbatim, with the date. Your reading of them, marked as yours.
-- The work id that `pending add` printed, in the title: `[w-xxxxxx] <goal>`.
+- The title. When the sync says `plainTitles: true`, exactly the title you gave `pending add`, with no bracketed prefix of any kind: the group already shows the project. Only when it says `false`, `[w-xxxxxx] <goal>` with the work id that `pending add` printed.
 - Pointers, not pasted content, as absolute paths: the project home, the memory pages, files, commits, PRs. Worktree threads run in another folder.
 - What done looks like and what is out of scope.
 - Ask it to load `t3-chief-thread` and to return the report schema from [T3 tools](references/t3-tools.md#report-schema) through `t3_submit_output`.

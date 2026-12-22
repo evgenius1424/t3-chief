@@ -54,7 +54,7 @@ flowchart LR
 3. **Project home** (`~/.t3-chief/projects/<slug>/`) is its own git repo with `PROJECT.md`, `project.json`, `memory/` and the ledger. It lives outside your repositories so every thread and worktree reads the same files.
 4. **[`chief.mjs`](skills/t3-chief/scripts/chief.mjs)** (no dependencies) owns the state: `sync` is read-only, `ack` is explicit and monotonic, writes are atomic and locked. A scheduled task runs the sync every minute as its gate, so the Chief gets a turn only when something changed.
 
-The design is written down in the [decision records](docs/decisions/): [skill first on stock T3](docs/decisions/0001-skill-first.md), [visible threads and reconciliation](docs/decisions/0002-visible-threads-and-reconciliation.md), [correctness boundaries](docs/decisions/0003-correctness-boundaries.md), [two levels of threads](docs/decisions/0004-two-levels.md) and [a silent gated sync](docs/decisions/0006-silent-gated-sync.md).
+The design is written down in the [decision records](docs/decisions/): [skill first on stock T3](docs/decisions/0001-skill-first.md), [visible threads and reconciliation](docs/decisions/0002-visible-threads-and-reconciliation.md), [correctness boundaries](docs/decisions/0003-correctness-boundaries.md), [two levels of threads](docs/decisions/0004-two-levels.md), [a silent gated sync](docs/decisions/0006-silent-gated-sync.md) and [plain titles in groups](docs/decisions/0007-plain-titles-in-groups.md).
 
 ## Requirements
 
@@ -124,7 +124,7 @@ Say "note that" or "friction: …" in the Chief, or edit `retros/friction.md` yo
 - **Not yet dogfooded** over weeks on a real project, and **Codex has not been run live** yet.
 - **The gate is set by hand.** T3's `schedule_task` cannot set a gate script, so the Chief creates its task paused and asks you to paste the gate line in the app. A failing gate counts as nothing new, so a broken sync is silent until you next write in the Chief.
 - **Subagents are seen through their activity thread.** T3's CLI does not list subagents, so their results, questions and your direct words in them reach the Chief through the activity thread, which T3 always notifies; see [the v0.1 review](docs/release/v0.1.md#two-level-architecture).
-- **Work ids in titles.** Launched threads carry a `[w-xxxxxx]` tag: T3 has no durable per-thread field the Chief could use instead to find a launch whose reply was lost.
+- **Work ids in titles without groups.** In a thread group, launched threads have plain titles. With groups off they carry a `[w-xxxxxx]` tag, since nothing else ties them to the project.
 - **Thread groups are a Labs feature.** With them off, T3 Chief still works but cannot group threads in the sidebar, and tracks only threads it launched or acknowledged.
 - **Permissions are T3's.** Threads need `full-access` to read the project home without approval prompts, and a `full-access` thread can read anything you can.
 - **Tied to T3's tool surface.** Tool names and schemas may change between T3 releases.
