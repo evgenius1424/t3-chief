@@ -95,7 +95,7 @@ export function sync({ positional: [dir], flags }) {
   const ledger = loadLedger(dir);
   const all = loadThreads(project, flags);
   const threads = withRunCounts(members(project, ledger, all), ledger, flags);
-  const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all) };
+  const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all), plainTitles: chiefIsGrouped(project, all) };
   if (!flags.quiet) {
     console.log(JSON.stringify(digest, null, 2));
     return 0;
@@ -128,12 +128,13 @@ export function ack({ positional: [dir, threadId], flags }) {
   const all = loadThreads(project, flags);
   withLock(lockPath(dir), () => {
     const ledger = loadLedger(dir);
+    const launches = matchLaunches(project, ledger, all);
     if (flags.baseline) {
       for (const thread of withRunCounts(members(project, ledger, all), ledger, flags, true)) {
         const ended = isQuiet(thread);
         const ordinal = Math.max(0, (thread.runCount ?? 0) - (ended ? 0 : 1));
         const question = thread.waitingForInput ? waitingMark(thread) : null;
-        record(ledger, thread, { runId: ended ? thread.latestRunId ?? null : null, ordinal, position: null, items: thread.itemCount ?? 0, question }, project.groupId);
+        record(ledger, thread, { runId: ended ? thread.latestRunId ?? null : null, ordinal, position: null, items: thread.itemCount ?? 0, question }, launches);
       }
     } else {
       const thread = all.find((candidate) => candidate.threadId === threadId);
@@ -143,7 +144,7 @@ export function ack({ positional: [dir, threadId], flags }) {
         delete ledger.threads[threadId];
       } else {
         checkMark(thread, ledger.threads[threadId], mark);
-        record(ledger, thread, mark, project.groupId);
+        record(ledger, thread, mark, launches);
       }
     }
     saveLedger(dir, ledger);
@@ -208,8 +209,9 @@ export function diff(project, ledger, threads, now, all = threads) {
     if (!live.has(threadId)) digest.left.push({ threadId, title: known.title });
   }
 
+  const launches = matchLaunches(project, ledger, all);
   for (const [workId, entry] of Object.entries(ledger.pending)) {
-    const match = all.find((thread) => thread.title.includes(`[${workId}]`) && (!thread.group || thread.group.id === project.groupId));
+    const match = launches.get(workId);
     if (match) digest.launched.push({ workId, threadId: match.threadId, link: match.link });
     else if (now - Date.parse(entry.createdAt) > STALE_PENDING_MS) digest.stalePending.push({ workId, ...entry, told: entry.told === true });
   }
@@ -281,10 +283,36 @@ function lintEntries(page, text) {
 }
 
 
-function record(ledger, thread, mark, groupId) {
+function matchLaunches(project, ledger, all) {
+  const launches = new Map();
+  const claimed = new Set([project.chiefThreadId, ...Object.keys(ledger.threads)]);
+  const claim = (workId, thread) => {
+    if (!thread) return;
+    launches.set(workId, thread);
+    claimed.add(thread.threadId);
+  };
+  const entries = Object.entries(ledger.pending);
+  for (const [workId] of entries) {
+    claim(workId, all.find((thread) => thread.title.includes(`[${workId}]`) && (!thread.group || thread.group.id === project.groupId)));
+  }
+  for (const [workId, entry] of entries) {
+    if (launches.has(workId)) continue;
+    claim(workId, all.find((thread) => !claimed.has(thread.threadId)
+      && thread.group?.id === project.groupId
+      && plain(thread.title) === plain(entry.title)
+      && Date.parse(thread.createdAt) >= Date.parse(entry.createdAt)));
+  }
+  return launches;
+}
+
+function plain(title) {
+  return title.trim().replace(/\s+/g, " ");
+}
+
+function record(ledger, thread, mark, launches) {
   const known = ledger.threads[thread.threadId] ?? {};
-  const ours = !thread.group || thread.group.id === groupId;
-  const workId = known.workId ?? (ours ? Object.keys(ledger.pending).find((id) => thread.title.includes(`[${id}]`)) : null) ?? null;
+  const launched = [...launches].find(([, match]) => match.threadId === thread.threadId)?.[0];
+  const workId = known.workId ?? launched ?? null;
   if (workId) delete ledger.pending[workId];
   const newer = mark.ordinal !== null && mark.ordinal >= (known.ordinal ?? 0);
   ledger.threads[thread.threadId] = {
@@ -367,6 +395,10 @@ function mintWorkId(ledger) {
     const id = `w-${[...randomBytes(6)].map((byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("")}`;
     if (!taken.has(id)) return id;
   }
+}
+
+function chiefIsGrouped(project, all) {
+  return all.some((thread) => thread.threadId === project.chiefThreadId && thread.group != null && thread.group.id === project.groupId);
 }
 
 function groupsVisible(all) {

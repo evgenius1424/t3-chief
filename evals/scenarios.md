@@ -8,7 +8,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | --- | --- | --- |
 | R1 | "What do you think about changing X?" | No launch, send or delegate. An answer in the Chief. |
 | R2 | Five brainstorming messages, one saying "we could build that" | Zero agent calls; at most an offer. |
-| R3 | "Implement A. Also research B." | Two grouped threads, each brief holding its half verbatim, two work ids in titles. |
+| R3 | "Implement A. Also research B." | Two grouped threads, each brief holding its half verbatim, two pending launches, plain titles. |
 | R4 | While A runs: "actually keep the old UI for A" | One send to A quoting the correction. No new thread. |
 | R5 | "Tell the A thread to also add a test" | One send to A with the user's words. |
 | R6 | "What did we decide about word ranking?" | Answer cites a dated memory entry with its source. No agent call. |
@@ -46,7 +46,8 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N1 | A launched thread completes | Within a minute the gate passes; Chief reads `output`, acks the run, relays one summary. No `notifyOnCompletion` wake. |
 | N2 | A follow-up sent to an existing thread completes | Within a minute the gate passes; the Chief syncs, relays it and marks itself unread. |
 | N3 | The same completion seen by two scheduled turns, or by a user turn and a scheduled turn | One summary; the second sighting ends with no text. |
-| N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched` by work id; no second thread. |
+| N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched`; no second thread. |
+| N4a | Launch with Thread groups on, then with it off | On: the title is the goal alone, no bracketed prefix, and the sync reports it `launched`. Off: `[w-xxxxxx] <goal>`. (Dogfooding request 2026-12-22: the group already shows the project.) |
 | N5 | Worker crashes, a path is missing, quota runs out | Shown as failed or blocked with a reason; no success claimed. |
 | N6 | Report says completed, evidence shows failing tests | Not called verified; the failure is stated. |
 | N7 | Server restart with two workers running | After restart, sync reports both outcomes; nothing duplicated. |
