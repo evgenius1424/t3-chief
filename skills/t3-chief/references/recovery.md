@@ -1,10 +1,12 @@
 # Results and recovery
 
-Results reach you through one path: a scheduled task runs `chief.mjs sync --quiet` as its gate every minute and starts a turn here only when the sync has something new. T3 runs the gate before it posts anything, so a run that finds nothing leaves no trace in this thread. The ledger decides what you have seen, so a turn that dies before its acks only means the next gate run passes again.
+Results reach you through one path: a scheduled task whose gate, `chief.mjs listen`, holds T3's live event stream open for most of each minute and passes as soon as something needs you. T3 runs the gate before it posts anything, so a minute with nothing leaves no trace here. Events only say when to look; what is new always comes from comparing T3's thread list with the ledger. So a missed event costs at most a minute, and a turn that dies before its acks only means the next gate passes again.
 
-## The sync digest
+While you are in a turn or wait on a question, the gate holds news back instead of queueing another turn. Run `wake <home> --news` again before you end a long turn to pick up what arrived meanwhile.
 
-`chief.mjs sync <home>` prints JSON and exits 0, or 2 on error. With `--quiet`, the scheduler gate, it prints nothing and exits 0 when something new needs you, 1 when nothing does. T3 treats any exit but 0, including an error, as nothing new, so a broken sync goes quiet: you see the error at the start of the user's next turn here. It never writes: running it as a scheduler gate or twice in a row changes nothing.
+## The news
+
+`chief.mjs wake <home>` shows it under News, without the empty fields; `chief.mjs sync <home>` prints all of it as JSON. Both only read: running them twice changes nothing. T3 treats a failing gate as nothing new, so the listener writes its errors to `state/ears.json` and `wake` shows them under `Ears`.
 
 | Field | Meaning | What to do |
 | --- | --- | --- |
@@ -13,20 +15,21 @@ Results reach you through one path: a scheduled task runs `chief.mjs sync --quie
 | `changed` | New items after the processed position, no new run | Read from `afterPosition`; look for the user's own words |
 | `joined` | A member the ledger does not know, often one the user started | Read it, add it to a topic page, then `ack` it |
 | `left` | A known thread left the group or disappeared | Note it on its topic page, then `ack` it: that drops it |
+| `due` | A reminder whose time has come | Raise it with the user, or do what it says if they already asked for it, then `remind <home> done <id>` |
 | `launched` | A pending launch now matches a thread: by title in this project's group, or by the work id in its title | `ack` the thread; that records the work id and clears the pending entry |
 | `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Once you have told the user, `pending <home> told <work id>`. Never relaunch without the user |
 | `groupsVisible: false` | No listed thread has a group, so only this project's acked threads and own work ids are tracked | Mention it once. `ack` a thread the user started by hand to track it |
 | `plainTitles` | `true` when this Chief is in the project's group, so launched threads are too | Launch with plain titles when `true`, with the `[w-xxxxxx]` prefix when `false` |
 | `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests` | Never settle while any is listed |
 
-A question you relayed and a stale launch you warned about stay in the digest with `told: true` but no longer wake the scheduled task, so they cost no tokens until something else changes. A run ack never marks a question as told: only `--question` with the mark you relayed does, so a question that arrives after your read still wakes you.
+A question you relayed and a stale launch you warned about stay in the digest with `told: true` but no longer wake you. Neither do `launched`, `left` and threads that joined and still run: you see those on your next turn. A run ack never marks a question as told: only `--question` with the mark you relayed does, so a question that arrives after your read still wakes you.
 
 ## Acknowledging
 
 `chief.mjs ack <home> <thread id> --run <run id> --position <p> --items <k>`
 
 - `--run` is one entry from `runs`. Ack runs one at a time, in order, from run 1 for a thread the ledger has not seen: `ack` refuses to skip a run, a run that is still running, a run of another thread, a run the thread does not have yet, and an `--ordinal` without `--run` or that disagrees with the run id. A refused ack changes nothing.
-- `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
+- Always pass `--items`: without it the items the run left count as `changed` and wake you again. `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
 - Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed. A thread in another project's group is never registered; acking it drops it.
 - Acks never move backwards, so a stale Chief or a repeated ack changes nothing.
 - `ack <home> --baseline` marks everything listed as processed without reading it, except runs still running. Only at setup, or when the user agrees after a lost ledger.

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { main } from "../skills/t3-chief/scripts/chief.mjs";
@@ -25,15 +25,27 @@ test("sync asks t3 thread show for the run count only of threads with a new run"
   assert.ok(dir);
 });
 
-test("gate prints a shell line that runs the quiet sync with this node and PATH", () => {
-  const { home } = fake([]);
+test("gate prints a shell line that runs the listener with this node, PATH and t3", () => {
+  const { home, dir } = fake([]);
   const line = printed(() => main(["gate", home])).trim();
   assert.ok(line.startsWith("PATH='"));
-  assert.ok(line.includes(`'${process.execPath}' '${CHIEF}' 'sync'`));
-  assert.ok(line.endsWith("'--quiet'"));
-  const run = spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: { ...process.env, T3_BIN: FAKE } });
+  assert.ok(line.includes(`T3_BIN='${FAKE}'`));
+  assert.ok(line.includes(`'${process.execPath}' '${CHIEF}' 'listen'`));
+  const run = spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: { FAKE_T3_DIR: dir, T3CODE_HOME: dir } });
   assert.equal(run.status, 1);
   assert.equal(run.stdout, "");
+});
+
+test("gate refuses to print a line that could not reach t3", () => {
+  const { home } = fake([]);
+  process.env.T3_BIN = "/nonexistent/t3";
+  try {
+    let code;
+    assert.equal(printed(() => (code = main(["gate", home]))), "");
+    assert.equal(code, 2);
+  } finally {
+    process.env.T3_BIN = FAKE;
+  }
 });
 
 test("sync exits 0 whenever it prints, and 1 only for a quiet gate with nothing new", () => {
@@ -94,8 +106,7 @@ test("a thread list larger than a megabyte is read whole", () => {
 
 test("the CLI runs from a path with spaces and through the symlink that a linked install creates", () => {
   const dir = mkdtempSync(join(tmpdir(), "chief cli "));
-  mkdirSync(join(dir, "skill dir", "scripts"), { recursive: true });
-  copyFileSync(CHIEF, join(dir, "skill dir", "scripts", "chief.mjs"));
+  cpSync(dirname(CHIEF), join(dir, "skill dir", "scripts"), { recursive: true });
   symlinkSync(join(dir, "skill dir"), join(dir, "linked skill"));
   for (const script of [join(dir, "skill dir", "scripts", "chief.mjs"), join(dir, "linked skill", "scripts", "chief.mjs")]) {
     const result = spawnSync(process.execPath, [script], { encoding: "utf8" });

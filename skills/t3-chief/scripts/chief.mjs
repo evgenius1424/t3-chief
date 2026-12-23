@@ -1,35 +1,52 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ago, board, ears, news, sections } from "./brief.mjs";
+import { isIdleChief, mayBeNews, openThreadStream } from "./events.mjs";
+import { commit, readJson, readJsonOr, shellQuote, withLock, writeIfMissing, writeJson } from "./files.mjs";
+import { lintHome } from "./memory.mjs";
+import { dropNight, finishNight, readNight, startNight, undoNight } from "./night.mjs";
+
+export { withLock } from "./files.mjs";
+export { lintMemory } from "./memory.mjs";
 
 export const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
+export const BUSY = new Set(["preparing", "queued", "starting", "running"]);
 export const STALE_PENDING_MS = 10 * 60 * 1000;
 export const T3_TIMEOUT_MS = 60 * 1000;
-export const ENTRY_KINDS = ["preference", "instruction", "decision", "finding", "experiment", "code-fact", "hypothesis", "reference"];
-export const USER_ONLY_KINDS = ["preference", "instruction", "decision"];
+export const LISTEN_SECONDS = 55;
+export const LISTEN_T3_TIMEOUT_MS = 7 * 1000;
+export const SETTLE_MS = 250;
+export const NIGHT_OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
 export const USER_SOURCES = ["web", "mobile"];
 export const GROUP_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const FRICTION_TEMPLATE = "# Friction log\n\nOne entry per real problem: date, kind, what was asked, what Chief did, what was expected, why it mattered, the thread link.\n";
+export const PLAYBOOK_TEMPLATE = "# Playbook\n\nWhat this Chief learned about working well here. A lesson starts on trial and is kept or retired on evidence.\n";
+export const NOW_TEMPLATE = "# Now\n\nOpen loops: what was promised, what is waited on and on whom, what comes next.\n";
 
 const USAGE = `usage:
   chief.mjs init <slug> [--group <id>] [--chief <thread id>] [--t3-project <path or id>]...
   chief.mjs home <group id>
   chief.mjs sync <home> [--threads <file>] [--quiet]
+  chief.mjs wake <home> [--news]
+  chief.mjs listen <home> [--for <seconds>]
   chief.mjs gate <home>
   chief.mjs ack <home> (<thread id> [--run <run id> [--ordinal <n>]] [--position <n>] [--items <n>] [--question <mark>] | --baseline) [--threads <file>]
   chief.mjs pending <home> (add <title> | drop <work id> | told <work id>)
+  chief.mjs remind <home> (add <ISO time> <text> | done <id> | list)
+  chief.mjs night <home> (start | finish --note <text> | drop | undo)
   chief.mjs classify [<t3_thread_read result file>]
   chief.mjs lint <home>`;
 
-const COMMANDS = { init, home, sync, gate, ack, pending, classify: classifyCommand, lint };
+const COMMANDS = { init, home, wake, sync, listen, gate, ack, pending, remind, night, classify: classifyCommand, lint };
 
 if (isEntryPoint(process.argv[1])) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
 
 export function main(argv) {
@@ -39,11 +56,15 @@ export function main(argv) {
     console.error(USAGE);
     return 2;
   }
-  try {
-    return command(parseArgs(rest)) ?? 0;
-  } catch (error) {
+  const failed = (error) => {
     console.error(`chief.mjs ${name}: ${error.message}`);
     return 2;
+  };
+  try {
+    const result = command(parseArgs(rest)) ?? 0;
+    return result instanceof Promise ? result.catch(failed) : result;
+  } catch (error) {
+    return failed(error);
   }
 }
 
@@ -70,6 +91,8 @@ export function init({ positional: [slug], flags }) {
     writeIfMissing(join(dir, ".gitignore"), "state/\n");
     writeIfMissing(join(dir, "PROJECT.md"), projectTemplate(slug));
     writeIfMissing(join(dir, "memory", "index.md"), "# Memory index\n");
+    writeIfMissing(join(dir, "now.md"), NOW_TEMPLATE);
+    writeIfMissing(join(dir, "playbook.md"), PLAYBOOK_TEMPLATE);
     mkdirSync(join(dir, "retros"), { recursive: true });
     writeIfMissing(join(dir, "retros", "friction.md"), FRICTION_TEMPLATE);
     writeJson(join(root, "index.json"), { groups: scanGroups(root) });
@@ -90,24 +113,87 @@ export function home({ positional: [groupId] }) {
   console.log(join(root, "projects", owners[0]));
 }
 
-export function sync({ positional: [dir], flags }) {
+export function wake({ positional: [dir], flags }) {
+  const { project, ledger, all, digest } = observe(dir, flags);
+  const now = Date.now();
+  const heartbeat = readJsonOr(earsPath(dir), null);
+  const { at: nightAt, note } = readNight(dir);
+  const status = [`Chief: ${project.chiefThreadId}`, `Ears: ${ears(heartbeat, now)}`, `Last night shift: ${nightAt ? `${ago(now - Date.parse(nightAt))}: ${note}` : "never"}`];
+  if (nightAt && now - Date.parse(nightAt) > NIGHT_OVERDUE_MS) status.push("The night shift is overdue: check its schedule.");
+  const page = (...path) => readText(join(dir, ...path));
+  const standing = flags.news ? [] : [
+    ["Now", page("now.md")],
+    ["Playbook", page("playbook.md")],
+    ["Project", page("PROJECT.md")],
+    ["User", readText(join(chiefRoot(), "me.md"))],
+    ["Memory", page("memory", "index.md")],
+  ];
+  console.log(sections([
+    ["Status", status.join("\n")],
+    ["News", hasNews(digest) || digest.needsYou.length > 0 ? news(digest) : "None."],
+    ["Threads", board(members(project, ledger, all), ledger, isQuiet)],
+    ...standing,
+  ]));
+}
+
+export async function listen({ positional: [dir], flags }) {
+  process.env.T3_CHIEF_T3_TIMEOUT_MS ??= String(LISTEN_T3_TIMEOUT_MS);
   const project = loadProject(dir);
-  const ledger = loadLedger(dir);
-  const all = loadThreads(project, flags);
-  const threads = withRunCounts(members(project, ledger, all), ledger, flags);
-  const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all), plainTitles: chiefIsGrouped(project, all) };
+  const deadline = Date.now() + 1000 * (count(flags, "for") ?? LISTEN_SECONDS);
+  let changed = null;
+  let held = false;
+  let streamEnd = null;
+  const signal = () => changed?.();
+  const beat = (mode, reason) => writeJson(earsPath(dir), { at: new Date().toISOString(), mode, reason });
+  const stream = await openThreadStream(
+    join(dir, "state"),
+    (item) => ((held && isIdleChief(item, project)) || mayBeNews(item, project, loadLedger(dir))) && signal(),
+    (reason) => {
+      streamEnd = reason;
+      signal();
+    },
+  ).catch((error) => {
+    streamEnd = error.message;
+    return null;
+  });
+  beat(stream ? "events" : "poll", streamEnd);
+  try {
+    for (;;) {
+      const next = new Promise((resolve) => (changed = resolve));
+      const { all, digest } = observe(dir, flags);
+      held = needsTurn(digest);
+      if (held && chiefIsFree(project, all)) return 0;
+      const left = deadline - Date.now();
+      if (streamEnd || left <= 0) return 1;
+      const timer = setTimeout(signal, Math.min(left, nextReminder(loadLedger(dir)) - Date.now()));
+      await next;
+      clearTimeout(timer);
+      if (Date.now() >= deadline) return 1;
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    }
+  } catch (error) {
+    beat("broken", error.message);
+    throw error;
+  } finally {
+    stream?.close();
+  }
+}
+
+export function sync({ positional: [dir], flags }) {
+  const { digest } = observe(dir, flags);
   if (!flags.quiet) {
     console.log(JSON.stringify(digest, null, 2));
     return 0;
   }
-  return hasNews(digest) ? 0 : 1;
+  return needsTurn(digest) ? 0 : 1;
 }
 
 export function gate({ positional: [dir] }) {
-  loadProject(dir);
+  loadThreads(loadProject(dir), {});
   const script = fileURLToPath(import.meta.url);
-  const words = [process.execPath, script, "sync", realpathSync(dir), "--quiet"];
-  console.log(`PATH=${shellQuote(process.env.PATH ?? "")} ${words.map(shellQuote).join(" ")}`);
+  const words = [process.execPath, script, "listen", realpathSync(dir)];
+  const env = ["PATH", "T3CODE_HOME", "T3_BIN"].filter((name) => process.env[name]).map((name) => `${name}=${shellQuote(process.env[name])}`);
+  console.log([...env, ...words.map(shellQuote)].join(" "));
 }
 
 export function ack({ positional: [dir, threadId], flags }) {
@@ -145,6 +231,8 @@ export function ack({ positional: [dir, threadId], flags }) {
       } else {
         checkMark(thread, ledger.threads[threadId], mark);
         record(ledger, thread, mark, launches);
+        const seen = ledger.threads[threadId].itemCount;
+        if (isQuiet(thread) && (thread.itemCount ?? 0) > seen) console.error(`${threadId} has ${thread.itemCount} items and ${seen} are acked: read the rest and pass --items, or it is reported again`);
       }
     }
     saveLedger(dir, ledger);
@@ -169,9 +257,54 @@ export function pending({ positional: [dir, action, ...rest] }) {
   });
 }
 
+export function remind({ positional: [dir, action, ...rest] }) {
+  loadProject(dir);
+  if (action === "list") {
+    console.log(JSON.stringify(loadLedger(dir).reminders, null, 2));
+    return;
+  }
+  if (!["add", "done"].includes(action) || rest.length === 0) throw new Error("usage: remind <home> (add <ISO time> <text> | done <id> | list)");
+  withLock(lockPath(dir), () => {
+    const ledger = loadLedger(dir);
+    if (action === "add") {
+      const [at, ...words] = rest;
+      if (!/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(at) || Number.isNaN(Date.parse(at))) throw new Error(`"${at}" is not an ISO time with a time zone, such as 2026-12-28T09:00:00+01:00`);
+      if (words.length === 0) throw new Error("a reminder needs a text");
+      ledger.lastReminder = (ledger.lastReminder ?? 0) + 1;
+      const id = `r${ledger.lastReminder}`;
+      ledger.reminders[id] = { at: new Date(at).toISOString(), text: words.join(" ") };
+      console.log(id);
+    } else {
+      if (!(rest[0] in ledger.reminders)) throw new Error(`no reminder ${rest[0]}`);
+      delete ledger.reminders[rest[0]];
+    }
+    saveLedger(dir, ledger);
+  });
+}
+
+export function night({ positional: [dir, action], flags }) {
+  const project = loadProject(dir);
+  if (action === "start") {
+    const all = loadThreads(project, flags);
+    const chief = all.filter((thread) => thread.threadId === project.chiefThreadId);
+    const packet = startNight(dir, [...chief, ...members(project, loadLedger(dir), all)], Date.now());
+    console.log(packet ?? "Quiet night: nothing new since the last one. End the turn.");
+  } else if (action === "finish") {
+    if (typeof one(flags.note) !== "string") throw new Error("--note needs one line on what changed");
+    const { problems, merge, changed } = finishNight(dir, one(flags.note));
+    if (problems.length > 0) {
+      console.error(`Not merged:\n${problems.join("\n")}`);
+      return 1;
+    }
+    console.log(merge ? `Merged ${changed.length} file(s) as ${merge.slice(0, 7)}. chief.mjs night <home> undo reverts it.` : "Nothing changed.");
+  } else if (action === "drop") dropNight(dir);
+  else if (action === "undo") console.log(`Reverted ${undoNight(dir).slice(0, 7)}.`);
+  else throw new Error("usage: night <home> (start | finish --note <text> | drop | undo)");
+}
+
 export function lint({ positional: [dir] }) {
   loadProject(dir);
-  const problems = lintMemory(join(dir, "memory"));
+  const problems = lintHome(dir);
   for (const problem of problems) console.error(problem);
   if (problems.length === 0) console.log("Memory is consistent.");
   return problems.length === 0 ? 0 : 1;
@@ -188,7 +321,7 @@ export function classify(read) {
 }
 
 export function diff(project, ledger, threads, now, all = threads) {
-  const digest = { chiefThreadId: project.chiefThreadId, ended: [], needsYou: [], changed: [], joined: [], left: [], launched: [], stalePending: [] };
+  const digest = { chiefThreadId: project.chiefThreadId, ended: [], needsYou: [], changed: [], joined: [], left: [], launched: [], stalePending: [], due: dueReminders(ledger, now) };
   const live = new Set();
 
   for (const thread of threads) {
@@ -226,62 +359,27 @@ export function members(project, ledger, all) {
   return others.filter((thread) => thread.group?.id === project.groupId || (!thread.group && registered(thread)));
 }
 
-export function withLock(path, body) {
-  const deadline = Date.now() + Number(process.env.T3_CHIEF_LOCK_WAIT_MS ?? 10_000);
-  const token = `${process.pid}-${randomBytes(6).toString("hex")}`;
-  mkdirSync(dirname(path), { recursive: true });
-  while (!tryLock(path, token)) {
-    if (Date.now() > deadline) throw new Error(`${path} is held by another chief.mjs; if none is running, delete it and ${path}.break if present`);
-    sleep(20);
-  }
-  try {
-    return body();
-  } finally {
-    if (readJsonOr(path, {}).token === token) rmSync(path, { force: true });
-  }
+function observe(dir, flags) {
+  const project = loadProject(dir);
+  const ledger = loadLedger(dir);
+  const all = loadThreads(project, flags);
+  const threads = withRunCounts(members(project, ledger, all), ledger, flags);
+  const digest = { ...diff(project, ledger, threads, Date.now(), all), groupsVisible: groupsVisible(all), plainTitles: chiefIsGrouped(project, all) };
+  return { project, ledger, all, digest };
 }
 
-export function lintMemory(memoryDir) {
-  const indexPath = join(memoryDir, "index.md");
-  if (!existsSync(indexPath)) return [`${indexPath}: missing`];
-  const problems = [];
-  const index = readFileSync(indexPath, "utf8");
-  const linked = new Set(markdownLinks(index).map((link) => basename(link)));
-  for (const link of markdownLinks(index)) {
-    if (!existsSync(join(memoryDir, link))) problems.push(`index.md: broken link ${link}`);
-  }
-  for (const page of readdirSync(memoryDir).filter((name) => name.endsWith(".md") && name !== "index.md")) {
-    if (!linked.has(page)) problems.push(`${page}: not listed in index.md`);
-    problems.push(...lintEntries(page, readFileSync(join(memoryDir, page), "utf8")));
-  }
-  return problems;
+function dueReminders(ledger, now) {
+  return Object.entries(ledger.reminders ?? {}).filter(([, { at }]) => Date.parse(at) <= now).map(([id, reminder]) => ({ id, ...reminder }));
 }
 
-function lintEntries(page, text) {
-  const problems = [];
-  const seen = new Map();
-  const dates = [];
-  text.split("\n").forEach((line, i) => {
-    const entry = line.match(/^- (\d{4}-\d{2}-\d{2}) ([a-z-]+):/);
-    if (!entry) return;
-    const where = `${page}:${i + 1}`;
-    const [, date, kind] = entry;
-    const source = line.match(/\(source: (.+)\)\s*$/);
-    if (!ENTRY_KINDS.includes(kind)) problems.push(`${where}: unknown kind "${kind}"`);
-    if (Number.isNaN(Date.parse(date))) problems.push(`${where}: invalid date ${date}`);
-    if (!source) problems.push(`${where}: no (source: ...) at the end`);
-    else if (USER_ONLY_KINDS.includes(kind) && !/#\d+\)*, user$/.test(source[1])) problems.push(`${where}: a ${kind} must cite the user's own message: (source: <thread> #<position>, user)`);
-    const key = line.trim().replace(/\s+/g, " ");
-    if (seen.has(key)) problems.push(`${where}: duplicate of line ${seen.get(key)}`);
-    else seen.set(key, i + 1);
-    for (const [, target] of line.matchAll(/Supersedes (\d{4}-\d{2}-\d{2})/g)) {
-      if (!(target < date && dates.includes(target))) problems.push(`${where}: supersedes ${target}, but no earlier entry on this page has that date`);
-    }
-    dates.push(date);
-  });
-  return problems;
+function nextReminder(ledger) {
+  return Math.min(...Object.values(ledger.reminders).map(({ at }) => Date.parse(at)).filter((at) => at > Date.now()), Infinity);
 }
 
+function chiefIsFree(project, all) {
+  const chief = all.find((thread) => thread.threadId === project.chiefThreadId);
+  return !chief || (!chief.waitingForInput && !BUSY.has(chief.status));
+}
 
 function matchLaunches(project, ledger, all) {
   const launches = new Map();
@@ -471,8 +569,14 @@ function isQuiet(thread) {
 }
 
 function hasNews(digest) {
-  const fresh = ["ended", "changed", "joined", "left", "launched"].some((key) => digest[key].length > 0);
-  return fresh || digest.needsYou.some((item) => !item.told) || digest.stalePending.some((item) => !item.told);
+  return ["launched", "joined", "left"].some((key) => digest[key].length > 0) || needsTurn(digest);
+}
+
+function needsTurn(digest) {
+  return ["ended", "changed", "due"].some((key) => digest[key].length > 0)
+    || digest.joined.some((item) => !item.blockers.includes("run not ended"))
+    || digest.needsYou.some((item) => !item.told)
+    || digest.stalePending.some((item) => !item.told);
 }
 
 function waitingMark(thread) {
@@ -490,10 +594,10 @@ function loadProject(dir) {
 
 function loadLedger(dir) {
   const path = join(dir, "state", "ledger.json");
-  if (!existsSync(path)) return { version: 1, threads: {}, pending: {} };
+  if (!existsSync(path)) return { version: 1, threads: {}, pending: {}, reminders: {} };
   const hint = `Restore ${path}.bak, or move the file aside: every thread is then reported again and pending launches must be checked by hand.`;
   const saved = readJson(path, hint);
-  const ledger = { threads: {}, pending: {}, ...saved };
+  const ledger = { threads: {}, pending: {}, reminders: {}, ...saved };
   if (!isRecord(saved) || !isLedger(ledger)) throw new Error(`${path} is not a T3 Chief ledger. ${hint}`);
   for (const known of Object.values(ledger.threads)) known.ordinal ??= ordinalOf(known.runId) ?? 0;
   return ledger;
@@ -503,48 +607,16 @@ function saveLedger(dir, ledger) {
   writeJson(join(dir, "state", "ledger.json"), { version: 1, ...ledger }, { backup: true });
 }
 
+function earsPath(dir) {
+  return join(dir, "state", "ears.json");
+}
+
+function readText(path) {
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+}
+
 function lockPath(dir) {
   return join(dir, "state", "lock");
-}
-
-function tryLock(path, token) {
-  try {
-    const fd = openSync(path, "wx");
-    writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), token }));
-    closeSync(fd);
-    return true;
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    breakIfDead(path);
-    return false;
-  }
-}
-
-function breakIfDead(path) {
-  const holder = readJsonOr(path, null);
-  if (!Number.isInteger(holder?.pid) || isAlive(holder.pid)) return;
-  const breaker = `${path}.break`;
-  try {
-    closeSync(openSync(breaker, "wx"));
-  } catch (error) {
-    if (error.code === "EEXIST") return;
-    throw error;
-  }
-  try {
-    const current = readJsonOr(path, null);
-    if (current && ["pid", "at", "token"].every((key) => current[key] === holder[key])) rmSync(path, { force: true });
-  } finally {
-    rmSync(breaker, { force: true });
-  }
-}
-
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
 }
 
 function ownersOf(root, groupId) {
@@ -568,31 +640,12 @@ function scanProjects(root) {
   return projects;
 }
 
-function commit(dir, message) {
-  try {
-    if (!existsSync(join(dir, ".git"))) git(dir, "init", "-q");
-    git(dir, "add", "-A");
-    if (git(dir, "status", "--porcelain").trim() === "") return;
-    git(dir, "commit", "-q", "-m", message);
-  } catch (error) {
-    console.error(`git: ${error.message.split("\n")[0]}`);
-  }
-}
-
-function git(dir, ...args) {
-  return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-}
-
 function chiefRoot() {
   return process.env.T3_CHIEF_HOME ?? join(homedir(), ".t3-chief");
 }
 
 function projectTemplate(slug) {
   return `# ${slug}\n\n## Purpose\n\n## Repositories\n\n## Policies\n\nStanding authorization: the Chief may start new top-level threads in this group for work the user asked for, and this project's threads may start subagents.\n\nAuto-settle finished threads: yes\n`;
-}
-
-function markdownLinks(text) {
-  return [...text.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g)].map((m) => m[1]).filter((link) => !/^[a-z]+:/i.test(link));
 }
 
 function parseArgs(args) {
@@ -623,41 +676,6 @@ function one(value) {
   return Array.isArray(value) ? value.at(-1) : value === true ? undefined : value;
 }
 
-function readJson(path, hint = "") {
-  const text = readFileSync(path, "utf8");
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(`${path} is not valid JSON (${error.message}). ${hint}`.trim());
-  }
-}
-
-function readJsonOr(path, fallback) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(path, value, { backup = false } = {}) {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.tmp`;
-  const fd = openSync(temp, "w");
-  try {
-    writeSync(fd, `${JSON.stringify(value, null, 2)}\n`);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  if (backup && existsSync(path)) copyFileSync(path, `${path}.bak`);
-  renameSync(temp, path);
-}
-
-function writeIfMissing(path, text) {
-  if (!existsSync(path)) writeFileSync(path, text);
-}
-
 function isEntryPoint(path) {
   try {
     return Boolean(path) && realpathSync(path) === realpathSync(fileURLToPath(import.meta.url));
@@ -668,7 +686,7 @@ function isEntryPoint(path) {
 
 function isLedger(ledger) {
   const counts = ["ordinal", "position", "itemCount"];
-  return isRecord(ledger) && isRecord(ledger.threads) && isRecord(ledger.pending)
+  return isRecord(ledger) && isRecord(ledger.threads) && isRecord(ledger.pending) && isRecord(ledger.reminders)
     && Object.values(ledger.threads).every((known) => isRecord(known) && counts.every((key) => known[key] == null || Number.isInteger(known[key])))
     && Object.values(ledger.pending).every(isRecord);
 }
@@ -683,12 +701,4 @@ function decoded(text) {
   } catch {
     return null;
   }
-}
-
-function sleep(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-function shellQuote(word) {
-  return `'${word.replaceAll("'", `'\\''`)}'`;
 }

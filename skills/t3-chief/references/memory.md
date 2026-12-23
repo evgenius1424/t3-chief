@@ -52,10 +52,19 @@ A claim you cannot trace to an authoritative message stays a `hypothesis` with i
 - After each change: update every page the fact touches and the index, then `git commit` in the project home.
 - `chief.mjs lint <home>` checks dates, sources, user citations, duplicates, supersedes and the index. Run it after writing, and fix problems before you ack.
 
+## The other pages
+
+| Page | Holds | Goes elsewhere |
+| --- | --- | --- |
+| `now.md` | What is open today, at most 40 lines | What is settled: memory. What has a date: a reminder |
+| `playbook.md` | How the Chief should behave here, as [lessons](retro.md#lessons) | Facts and the user's preferences: memory |
+| `PROJECT.md` | Policies agreed with the user | Anything not agreed |
+| `~/.t3-chief/me.md` | Preferences the user wants in every project, added only when they say so | Anything about one project |
+
 ## Learning from threads
 
 The sync lists threads with new messages. Read only the new items. The user's own messages carry decisions, corrections and preferences; record them with their source. A thread's `memoryCandidates` become `hypothesis` or `finding` entries after you check them.
 
 ## Consolidation
 
-After a few weeks of use, offer a weekly scheduled run in a fresh session: merge duplicate pages, flag contradictions, mark stale code facts, fix links. It works on a branch of the project home and the Chief or the user merges it.
+The [night shift](night.md) does it, on a branch that `chief.mjs` checks before merging: it may merge and move entries and retire old code facts, but a change that loses, adds or rewords a user's own entry is refused. During the day, only append and supersede.

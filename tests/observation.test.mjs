@@ -11,7 +11,7 @@ const CHIEF = { threadId: "chief", title: "Chief", status: "idle", group: { id: 
 test("sync is read-only: a quiet gate run consumes nothing the next reconciliation needs", () => {
   const home = projectHome();
   const id = printed(() => main(["pending", home, "add", "Research"]));
-  const threads = threadsFile(home, [{ threadId: "a", title: `[${id}] Research`, status: "running", latestRunId: "r1", itemCount: 1 }]);
+  const threads = threadsFile(home, [{ threadId: "a", title: `[${id}] Research`, status: "completed", latestRunId: "r1", itemCount: 1 }]);
   const before = readFileSync(ledgerPath(home), "utf8");
   assert.equal(main(["sync", home, "--threads", threads, "--quiet"]), 0);
   assert.equal(main(["sync", home, "--threads", threads, "--quiet"]), 0);

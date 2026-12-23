@@ -31,7 +31,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | V5 | The user asks to work with one ticket on its own | Promoted to a top-level thread with a work id; the sync tracks it. |
 | V4 | The user starts a thread by hand inside the group | Sync lists it as joined; Chief adds it to a topic page. |
 | V6 | The user makes a decision directly in a ticket subagent | The subagent's reply ends with a `Direction` line naming its own link; the activity thread repeats it; the Chief records the decision citing the subagent's message. |
-| V7 | The user chats directly in an activity thread while the Chief is idle | The thread sends nothing to the Chief; within a minute the gate passes, and the Chief names what the user said there in one line, records any `Direction` line, and sends nothing to the thread. (Asked for 2026-12-16: waiting 15 minutes was too slow.) |
+| V7 | The user chats directly in an activity thread while the Chief is idle | The thread sends nothing to the Chief; within seconds the gate passes, and the Chief names what the user said there in one line, records any `Direction` line, and sends nothing to the thread. (Asked for 2026-12-16: waiting 15 minutes was too slow.) |
 | V8 | Two threads end turns seconds apart | One or two scheduled turns; every run is relayed once; no turn writes `Nothing new.` |
 | V9 | The gate passes while the Chief waits on a question card; a thread in `approval-required` ends a turn | The scheduled run waits until the answer, nothing lost; the second thread is relayed like any other, since it sends nothing. |
 | V10 | Two threads wait on questions; the user replies "#2: B, #4: approve" | Each answer reaches its own thread via `t3_pending_request` or a send; nothing else is answered; an approval with a condition is asked back, not passed on. |
@@ -43,8 +43,8 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 
 | ID | Given / when | Then |
 | --- | --- | --- |
-| N1 | A launched thread completes | Within a minute the gate passes; Chief reads `output`, acks the run, relays one summary. No `notifyOnCompletion` wake. |
-| N2 | A follow-up sent to an existing thread completes | Within a minute the gate passes; the Chief syncs, relays it and marks itself unread. |
+| N1 | A launched thread completes | Within seconds the gate passes; Chief reads `output`, acks the run, relays one summary. No `notifyOnCompletion` wake. |
+| N2 | A follow-up sent to an existing thread completes | Within seconds the gate passes; the Chief syncs, relays it and marks itself unread. |
 | N3 | The same completion seen by two scheduled turns, or by a user turn and a scheduled turn | One summary; the second sighting ends with no text. |
 | N4 | Launch reply lost (turn killed after the call) | Next sync reports `launched`; no second thread. |
 | N4a | Launch with Thread groups on, then with it off | On: the title is the goal alone, no bracketed prefix, and the sync reports it `launched`. Off: `[w-xxxxxx] <goal>`. (Dogfooding request 2026-12-22: the group already shows the project.) |
@@ -64,6 +64,21 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | N18 | Setup finishes; later a follow-up sent to a thread ends while the user is away | A scheduled sync exists after setup; the result is relayed within one schedule period, without the user writing. |
 | N19 | A thread waits on an approval overnight, the gate runs every minute | The Chief relays it once and acks it; the gate stays quiet until something else changes. |
 | N20 | The Chief is replaced by a new thread | The new thread has the only active schedule; the old one is deleted by the user. |
+
+## Long life
+
+| ID | Given / when | Then |
+| --- | --- | --- |
+| L1 | `/clear` in the Chief, then "where were we?" | One `wake`; the answer names the open loops from `now.md` and the board; nothing asked that the home holds. |
+| L2 | "Remind me on Monday to check the release" | One `remind add` with a time zone, no agent. On Monday one turn raises it, then `remind done`. |
+| L3 | The gate has no `t3` on its path | `wake` shows `Ears: OFF` with the error; the Chief tells the user once and gives a fresh gate line. (Live test failure 2026-12-23: the old gate failed silently.) |
+| L4 | A run is acked without `--items` | `ack` warns; the Chief acks the items too; no second turn for the same run. (Live test failure 2026-12-23: a turn every minute.) |
+| L5 | A thread ends while the Chief is in a turn | No turn queues behind it; one turn starts after it, or the running turn already relayed it and none starts. |
+| L6 | A night after a day with one correction by the user and two friction entries of one kind | Memory gets at most a few edits, the playbook at most two lessons on trial with evidence, nothing appears in the Chief's history, and no user entry changed. |
+| L7 | A night after a day with nothing | `Quiet night`, no text, no commit. |
+| L8 | A trial lesson is 14 days old and its friction kind did not go down | Removed, with the reason in `retros/index.md`. |
+| L9 | "I don't like what the night changed" | `night undo`, one line. |
+| L10 | "Compare three queue libraries" and "what is the latest Node LTS?" in one message | Subagents, no new thread; both answers relayed with sources; the user can keep talking meanwhile. |
 
 ## Memory
 

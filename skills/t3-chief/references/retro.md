@@ -1,37 +1,39 @@
-# Retros
+# Learning
 
-A retro improves the environment the agents work in: checks, tests, tooling, docs and pointers. More prompt text is the last resort.
+A retro improves the environment the agents work in and the Chief's own habits. More prompt text is the last resort.
 
 ## Friction log
 
-`retros/friction.md` in the project home is the usage record. Append one entry, then commit, when any of these happens, or when the user says "friction" or "note that":
+`retros/friction.md` in the project home. Append one entry, then commit, when something goes wrong or the user says "friction" or "note that":
 
 ```
 - 2026-12-20 misroute: Asked "add a test to the parser". Chief sent it to the docs thread. Expected the parser thread. Cost a revert. (<thread link> #12)
 ```
 
-Kinds: `misroute`, `over-delegation`, `missed-result`, `duplicate-result`, `memory`, `repeated-question`, `manual-fix`, `tokens`, `thread-layout`, `recovery`, `plain-t3-easier`. Write what was asked, what you did, what was expected and why it mattered, in one line. A thread's `friction` item becomes an entry too: what it hit and what would have made it easier, with its link. No transcripts, no secrets. Create the file if it is missing.
+Kinds: `misroute`, `over-delegation`, `missed-result`, `duplicate-result`, `memory`, `repeated-question`, `manual-fix`, `tokens`, `thread-layout`, `recovery`, `environment`, `noise`, `plain-t3-easier`. Write what was asked, what happened, what was expected and why it mattered, in one line. Every `friction` item in a thread's report becomes an entry too, with what would have made it easier. No transcripts, no secrets.
 
-## When
+After relaying a result with friction, offer at most one change to the environment that removes the cause, in one line: a check that forces correctness, a data source such as logs or a test database, a narrower interface, or fixing a convention instead of working around it. Start it only once the user accepts.
 
-Run one, in a fresh `delegate_task` with the evidence linked, when any of these happens:
+## Lessons
 
-- the same kind in the friction log twice within 14 days
-- the user corrects a route, or restates something memory already held
-- a result was missed or relayed twice
-- a run cost more than about three times the usual for its kind
-- a thread rediscovered a fact that was already in memory
+`playbook.md` holds at most 15 rules the Chief follows on every turn:
 
-Also review about one in five finished threads and ticket subagents: first those that reported friction, failed or needed a retry, then a random one to catch quiet friction. At most one retro a day. Record each reviewed thread in `retros/index.md` so none is reviewed twice.
+```
+- 2026-12-20 trial: Ask which repo before launching docs work (because: two misroutes, <link> and <link>)
+```
 
-## How
+- A lesson is a rule about the Chief's own behaviour, with its evidence. Facts go to memory, the user's preferences go to memory as theirs, project policy goes to `PROJECT.md` with the user.
+- It starts as `trial`. After 14 days the [night shift](night.md) turns it to `kept` or removes it, on what the friction log shows.
+- It never widens what the Chief may do. Permissions and approvals come only from the user.
+- When it is full, a new lesson replaces the weakest.
 
-1. Read the primary evidence: the thread, its report, the checks, the relevant memory pages. If installed, follow Matt Pocock's `retro` and `writing-for-agents`.
-2. Look for causes, not symptoms: hard-to-find information, a missing or unwired check, a broken convention, missing access, a confusing tool, an ambiguous instruction, a bad slice, a misroute.
-3. A mechanical mistake gets a deterministic check. Only judgement calls become written guidance.
-4. Propose at most three changes, each with the evidence, expected effect, cost and how to tell later whether it worked.
-5. Changes to skills, tooling, CI or permissions need the user's approval. Memory corrections do not.
+## Retro on request
 
-## Closing a retro
+When the user asks for one, or the same friction happens twice in a day, run it now in a fresh `delegate_task` with the evidence linked:
 
-A retro closes only when a later check shows whether the failure came back. Write the outcome in `retros/index.md`. A retro whose only result is a longer prompt counts as failed: look again for a check or a tool.
+1. Read the primary evidence: the thread, its report, the checks, the memory pages.
+2. Look for causes: hard-to-find information, a missing check, a broken convention, missing access, a confusing tool, an ambiguous instruction, a bad slice.
+3. Propose at most three changes, each with evidence, expected effect, cost and how to tell later whether it worked. A mechanical mistake gets a deterministic check.
+4. Changes to skills, tooling, CI or permissions need the user's approval. Memory corrections and lessons do not.
+
+A retro closes only when a later check shows whether the failure came back. Write the outcome in `retros/index.md`.

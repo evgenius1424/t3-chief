@@ -1,6 +1,6 @@
 {
   "name": "t3-chief",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A Claude Projects-style project chat for T3 Code: one pinned coordinator, one visible thread per activity, project memory. Installable agent skills.",

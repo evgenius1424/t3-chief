@@ -9,7 +9,7 @@
     {
       "name": "t3-chief",
       "source": "./",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Project chat coordinator and activity-thread skills for T3 Code.",
       "category": "productivity",
       "keywords": ["t3-code", "projects", "threads"]

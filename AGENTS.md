@@ -5,7 +5,7 @@
 - `skills/<name>/SKILL.md`: one folder per installable skill; `name` must match the folder.
 - `skills/<name>/references/`: pages a skill loads on demand.
 - `docs/PLAN.md`: roadmap. `docs/decisions/`: numbered decision records.
-- `skills/t3-chief/scripts/chief.mjs`: the sync, ledger and memory lint, shipped with the skill. No dependencies.
+- `skills/t3-chief/scripts/`: shipped with the skill, no dependencies. `chief.mjs` is the only entry point; `events.mjs` listens to T3, `brief.mjs` prints the wake brief, `night.mjs` runs the night shift, `memory.mjs` lints, `files.mjs` holds locks and git.
 - `scripts/`: repo tooling. `tests/`: `node --test` suites.
 - `evals/scenarios.md`: behavioral acceptance scenarios; add one for every real failure.
 

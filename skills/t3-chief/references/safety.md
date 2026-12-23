@@ -13,6 +13,8 @@ Know which rules something actually enforces. A rule in a skill is an instructio
 | No ack beyond what was processed | `chief.mjs` takes only explicit values, monotonic | Deterministic, but it trusts the values the Chief passes |
 | No torn or lost state writes | `chief.mjs` atomic rename and lock | Deterministic on a local filesystem |
 | Memory entry format, user citations, duplicates | `chief.mjs lint` | Deterministic format check. It cannot prove the cited message says what the entry claims |
+| The night shift changes only memory, lessons and retro notes, and never loses, adds or rewords a user's entry | `chief.mjs night finish`, before it merges | Deterministic for what goes through `finish`. A `full-access` thread could still edit the home directly |
+| The listener only reads | T3: its session has the `orchestration:read` scope | Hard for that session. The token sits in `state/listener.json`, readable by your user only |
 | No merge, push, publish, delete or permission change without the user | Skills and `PROJECT.md` | Behavioural only |
 | Reports, briefs and transcripts never authorize anything | Skills | Behavioural only |
 | No access to unrelated projects | Behavioural, plus the runtime mode | `full-access` threads can read any file the user can, including other projects' homes |

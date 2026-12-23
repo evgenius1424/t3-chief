@@ -5,7 +5,7 @@ description: Work as a thread in a T3 Chief project, whether the Chief, another 
 
 # T3 Chief thread
 
-You are one visible thread in a project. The user can talk to you directly at any time, and the Chief, the project chat, reads what happens here within a minute of your turn ending. Never message the Chief to tell it you finished.
+You are one visible thread in a project. The user can talk to you directly at any time, and the Chief, the project chat, hears it the moment your turn ends. Never message the Chief to tell it you finished.
 
 ## Start
 
