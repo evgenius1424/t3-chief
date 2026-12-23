@@ -14,6 +14,8 @@ if (args[0] === "thread" && args[1] === "list") {
   const thread = shown.find((t) => t.threadId === args[2]);
   if (!thread) process.exit(1);
   console.log(JSON.stringify({ thread, messages: [], error: null }));
+} else if (args.slice(0, 3).join(" ") === "auth session issue") {
+  console.log(JSON.stringify({ token: "read-only", expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }));
 } else {
   process.exit(2);
 }
