@@ -23,6 +23,8 @@ export const LISTEN_T3_TIMEOUT_MS = 7 * 1000;
 export const SETTLE_MS = 250;
 export const NIGHT_OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
 export const USER_SOURCES = ["web", "mobile"];
+export const HEARD_MESSAGES = 20;
+export const HEARD_CHARS = 500;
 export const GROUP_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const FRICTION_TEMPLATE = "# Friction log\n\nOne entry per real problem: date, kind, what was asked, what Chief did, what was expected, why it mattered, the thread link.\n";
@@ -130,7 +132,7 @@ export function wake({ positional: [dir], flags }) {
   ];
   console.log(sections([
     ["Status", status.join("\n")],
-    ["News", hasNews(digest) || digest.needsYou.length > 0 ? news(digest) : "None."],
+    ["News", hasNews(digest) || digest.needsYou.length > 0 ? news(flags.threads ? digest : withUserWords(digest)) : "None."],
     ["Threads", board(members(project, ledger, all), ledger, isQuiet)],
     ...standing,
   ]));
@@ -368,6 +370,24 @@ function observe(dir, flags) {
   return { project, ledger, all, digest };
 }
 
+function withUserWords(digest) {
+  const heard = (item) => {
+    const words = userWords(item.threadId, item.runs?.map(({ runId }) => runId));
+    return words.length > 0 ? { ...item, userSaid: words } : item;
+  };
+  return { ...digest, ended: digest.ended.map(heard), joined: digest.joined.map(heard) };
+}
+
+function userWords(threadId, runIds) {
+  try {
+    return t3("thread", "show", threadId, "--messages", String(HEARD_MESSAGES), "--json").messages
+      .filter((message) => message.role === "user" && provenance(message) === "user" && (!runIds || runIds.includes(message.runId)))
+      .map(({ text }) => (text.length > HEARD_CHARS ? `${text.slice(0, HEARD_CHARS)}…` : text));
+  } catch {
+    return [];
+  }
+}
+
 function dueReminders(ledger, now) {
   return Object.entries(ledger.reminders ?? {}).filter(([, { at }]) => Date.parse(at) <= now).map(([id, reminder]) => ({ id, ...reminder }));
 }
@@ -536,6 +556,7 @@ function summarize(thread) {
     runId: thread.latestRunId ?? null,
     updatedAt: thread.updatedAt,
     blockers: blockers(thread),
+    ...(thread.movedTo ? { movedTo: thread.movedTo } : {}),
   };
 }
 
@@ -545,6 +566,7 @@ function blockers(thread) {
   if (thread.waitingForInput) found.push("waiting for input");
   if ((thread.pendingBackgroundTasks?.length ?? 0) > 0) found.push("background tasks");
   if ((thread.openPullRequestCount ?? 0) > 0) found.push("open pull requests");
+  if (thread.movedTo) found.push("moved to another machine");
   return found;
 }
 

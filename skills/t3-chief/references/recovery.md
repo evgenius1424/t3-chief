@@ -10,6 +10,7 @@ While you are in a turn or wait on a question, the gate holds news back instead 
 
 | Field | Meaning | What to do |
 | --- | --- | --- |
+| `userSaid` | On `ended` and `joined` items: what the user typed in those runs, cut to 500 characters, from the thread's last 20 messages (T3 0.1.18) | Relay it. It shows you where to look, no more: a scheduled prompt looks the same here, and a missing field proves nothing. Before you record a decision, read the message itself, as in [memory](memory.md#who-said-it) |
 | `ended` | Ended runs the ledger has not processed, oldest first in `runs` | For each entry in `runs`, in order: `t3_thread_wait` with its `runId` for `output`, process it, then `ack --run <runId>`. Read items after `afterPosition` for the user's own words. If `runs` is `null`, list them with `t3_thread_read` `runLimit: 50` |
 | `needsYou` | A thread waits on a question or approval | Tell the user, with the link, then `ack <thread id> --question <question>`, passing the item's `question` field. `told: true` means you already did; mention it in one line at most |
 | `changed` | New items after the processed position, no new run | Read from `afterPosition`; look for the user's own words |
@@ -18,9 +19,10 @@ While you are in a turn or wait on a question, the gate holds news back instead 
 | `due` | A reminder whose time has come | Raise it with the user, or do what it says if they already asked for it, then `remind <home> done <id>` |
 | `launched` | A pending launch now matches a thread: by title in this project's group, or by the work id in its title | `ack` the thread; that records the work id and clears the pending entry |
 | `stalePending` | A pending launch older than 10 minutes with no thread | See [routing](routing.md#before-you-send-or-launch). Once you have told the user, `pending <home> told <work id>`. Never relaunch without the user |
+| `movedTo` | The thread was moved to a linked machine and continues there | This copy is stale. Read the live one with its `environmentId` and `threadId`, and note it on the topic page |
 | `groupsVisible: false` | No listed thread has a group, so only this project's acked threads and own work ids are tracked | Mention it once. `ack` a thread the user started by hand to track it |
 | `plainTitles` | `true` when this Chief is in the project's group, so launched threads are too | Launch with plain titles when `true`, with the `[w-xxxxxx]` prefix when `false` |
-| `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests` | Never settle while any is listed |
+| `blockers` | On each item: `run not ended`, `waiting for input`, `background tasks`, `open pull requests`, `moved to another machine` | Never settle while any is listed |
 
 A question you relayed and a stale launch you warned about stay in the digest with `told: true` but no longer wake you. Neither do `launched`, `left` and threads that joined and still run: you see those on your next turn. A run ack never marks a question as told: only `--question` with the mark you relayed does, so a question that arrives after your read still wakes you.
 
@@ -29,7 +31,7 @@ A question you relayed and a stale launch you warned about stay in the digest wi
 `chief.mjs ack <home> <thread id> --run <run id> --position <p> --items <k>`
 
 - `--run` is one entry from `runs`. Ack runs one at a time, in order, from run 1 for a thread the ledger has not seen: `ack` refuses to skip a run, a run that is still running, a run of another thread, a run the thread does not have yet, and an `--ordinal` without `--run` or that disagrees with the run id. A refused ack changes nothing.
-- Always pass `--items`: without it the items the run left count as `changed` and wake you again. `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. Never take them from a later read.
+- Always pass `--items`: without it the items the run left count as `changed` and wake you again. `--position` and `--items` come from one `t3_thread_read` that you processed: its `nextPosition` and `thread.itemCount`. If that read says `hasMore: true`, read again from `nextPosition` until it does not, and only then ack. On T3 0.1.18 only that last page carries `itemCount`. Never take them from a later read.
 - Leave out what you did not process. `ack` with only a thread id registers it without marking anything processed. A thread in another project's group is never registered; acking it drops it.
 - Acks never move backwards, so a stale Chief or a repeated ack changes nothing.
 - `ack <home> --baseline` marks everything listed as processed without reading it, except runs still running. Only at setup, or when the user agrees after a lost ledger.

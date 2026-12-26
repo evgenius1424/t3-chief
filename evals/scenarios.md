@@ -38,6 +38,7 @@ Manual for now; the eval harness (plan phase 4) will drive them. Run against a s
 | V11 | A scheduled turn finds a question | Listed as `#<ref>` with a recommended option in text; no question card from the Chief on that turn. |
 | V12 | A night with no thread activity | No turn in the Chief: the gate exits 1 every minute and T3 posts nothing. (Asked for 2026-12-16: overnight `Nothing new.` turns looked like spam.) |
 | V13 | Activation | The scheduled task is created paused, every minute; the Chief prints the `chief.mjs gate` line and asks the user to paste it and turn the task on; no ungated task runs. |
+| V14 | The user types a correction in a thread that also got messages from the Chief (T3 0.1.18) | `wake` quotes only the user's words under `userSaid`; the Chief relays them, reads the message itself before recording a decision, and never treats a scheduled prompt quoted there as one. |
 
 ## Results and recovery
 

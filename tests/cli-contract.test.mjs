@@ -25,6 +25,23 @@ test("sync asks t3 thread show for the run count only of threads with a new run"
   assert.ok(dir);
 });
 
+test("wake quotes what the user typed in the runs that ended, and nothing an agent sent", () => {
+  const { home, dir } = fake([{ threadId: "a", title: "A", status: "completed", latestRunId: "run:thread:a:ordinal:2", itemCount: 9, group: { id: "g1", name: "p" } }]);
+  writeFileSync(join(home, "state", "ledger.json"), JSON.stringify({ version: 1, pending: {}, threads: { a: { title: "A", runId: "run:thread:a:ordinal:1", ordinal: 1, position: 3, itemCount: 4 } } }));
+  const message = (ordinal, role, createdBy, creationSource, text) => ({ role, runId: `run:thread:a:ordinal:${ordinal}`, createdBy, creationSource, senderThreadId: null, text });
+  const show = (messages) => {
+    writeFileSync(join(dir, "messages.json"), JSON.stringify(messages));
+    return JSON.parse(printed(() => main(["wake", home, "--news"])).match(/^## News\n(.*)$/m)[1]).ended[0].userSaid;
+  };
+  assert.deepEqual(show([
+    message(1, "user", "user", "web", "Already handled."),
+    message(2, "user", "user", "mobile", "Use teal."),
+    message(2, "user", "agent", "mcp", "The user wants blue."),
+    message(2, "assistant", "agent", "provider", "Done."),
+  ]), ["Use teal."]);
+  assert.equal(show([{ role: "user", runId: "run:thread:a:ordinal:2", text: "T3 0.1.17 names no sender" }]), undefined);
+});
+
 test("gate prints a shell line that runs the listener with this node, PATH and t3", () => {
   const { home, dir } = fake([]);
   const line = printed(() => main(["gate", home])).trim();
