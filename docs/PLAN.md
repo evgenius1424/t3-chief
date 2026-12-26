@@ -31,7 +31,7 @@ Claude Projects in T3 Code: one long-lived assistant in a pinned project chat wh
 
 ## Requirements
 
-T3 Code v0.1.17 with **Settings → Labs → Thread groups** on, Node 22 for `chief.mjs`, and `git`.
+T3 Code v0.1.18 (or 0.1.17) with **Settings → Labs → Thread groups** on, Node 22 for `chief.mjs`, and `git`.
 
 ## Open questions
 

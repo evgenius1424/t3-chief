@@ -53,7 +53,7 @@ Explicit activation (the user invoking `$t3-chief` or asking for a Chief) author
 
 One scheduled task, bound to this thread, whose gate script listens to T3's live events. It starts a turn here the moment something needs you and otherwise leaves no trace.
 
-1. Create it with `schedule_task`: `bindToCurrentThread: true`, `enabled: false`, `schedule: {"type": "interval", "everyMs": 60000}`, title "Chief ears", prompt "$t3-chief News from your threads." The `$t3-chief` prefix reloads the skill if this thread lost it. Keep an existing one: one per project.
+1. Create it with `schedule_task`: `bindToCurrentThread: true`, `enabled: false`, `schedule: {"type": "interval", "everyMs": 60000}`, title "Chief ears", prompt "$t3-chief News from your threads." The `$t3-chief` prefix reloads the skill if this thread lost it. Keep an existing one: one per project. T3 tells agents to schedule only when the user asks: setting up a Chief is that ask, and it stays paused until the user turns it on.
 2. `schedule_task` cannot set a gate, on purpose, and without one the task would start a turn every minute. That is why it starts paused. Run `node <this skill>/scripts/chief.mjs gate <home>` and ask the user to paste the line it prints into the task's gate script field in the app, then turn the task on. Until then results wait until they next write here; say so.
 3. Check with `wake`: `Ears: on, live events`.
 

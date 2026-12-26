@@ -42,6 +42,7 @@ test("sync names what still blocks settling a thread whose run says completed", 
     { threadId: "bg", title: "bg", status: "waiting", latestRunId: "r3", runCount: 3, pendingBackgroundTasks: [{ taskId: "x", kind: "command" }] },
     { threadId: "pr", title: "pr", status: "completed", latestRunId: "r2", runCount: 2, openPullRequestCount: 1 },
     { threadId: "ask", title: "ask", status: "running", latestRunId: "r3", runCount: 3, waitingForInput: true },
+    { threadId: "gone", title: "gone", status: "completed", latestRunId: "r2", runCount: 2, movedTo: { environmentId: "e", label: "vps", threadId: "x" } },
     { threadId: "ok", title: "ok", status: "completed", latestRunId: "r2", runCount: 2 },
   ];
   const known = Object.fromEntries(threads.map((t) => [t.threadId, { runId: "r1", ordinal: 1 }]));
@@ -51,6 +52,7 @@ test("sync names what still blocks settling a thread whose run says completed", 
     bg: ["run not ended", "background tasks"],
     pr: ["open pull requests"],
     ask: ["run not ended", "waiting for input"],
+    gone: ["moved to another machine"],
     ok: [],
   });
 });

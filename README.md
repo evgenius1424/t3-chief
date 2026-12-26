@@ -6,7 +6,7 @@
 
 No fork, no daemon, no database. Two agent skills and a few small Node scripts, installed into the skill folders that Claude Code and Codex already read.
 
-> **Status: early, experimental.** The scripts and T3's side work on T3 Code 0.1.17, live and in tests. How well models follow the new instructions over weeks is not measured yet. See [What is verified](#what-is-verified).
+> **Status: early, experimental.** The scripts and T3's side work on T3 Code 0.1.18, live and in tests. How well models follow the new instructions over weeks is not measured yet. See [What is verified](#what-is-verified).
 
 Unofficial. Not affiliated with T3 Tools or Anthropic.
 
@@ -63,7 +63,7 @@ The design is written down in the [decision records](docs/decisions/): [skill fi
 
 ## Requirements
 
-- [T3 Code](https://t3.codes) **v0.1.17**, with **Settings → Labs → Thread groups** turned on. This is the only version 0.2 was tested on; where another version streams events differently, the Chief checks once a minute instead.
+- [T3 Code](https://t3.codes) **v0.1.18**, with **Settings → Labs → Thread groups** turned on. 0.1.17 works too, without the quotes of what you typed in a thread. These are the versions 0.2 was tested on; where another version streams events differently, the Chief checks once a minute instead.
 - A skill-capable provider in T3: Claude Code or Codex.
 - Node.js 22 or newer and `git`.
 
@@ -135,6 +135,7 @@ Say "note that" or "friction: …" in the Chief, or edit `retros/friction.md` yo
 | --- | --- |
 | Deterministic tests | `npm run check`: unit tests, a fake `t3` CLI contract, and a seeded interleaving model of runs, messages, restarts, crashes and two concurrent Chiefs driving the real script. |
 | T3 0.1.17, live | On an isolated server with a stub agent: launch, grouping, the event stream, the gate from T3's own scheduler, reminders, and a night run in its own ungrouped thread. The Chief's turn was over 1.0 to 1.1 s after a thread's run ended. |
+| T3 0.1.18, live | The same kind of server and stub agent: launch, grouping, the event stream, a turn started by the gate from T3's own scheduler, and `wake` quoting what the user typed in a thread. Reminders and the night run were not repeated. |
 | T3 0.1.16 behaviour | Read from T3 Code's source and checked by [experiment](docs/experiments/2026-12-13-p0.md): wakes, sends, idempotency, provenance, permissions. |
 | Thread groups | A [live check](docs/correctness/2026-12-13-review.md#live-check-2026-12-13) on an isolated T3 0.1.16 server with groups on; responses recorded as [fixtures](tests/fixtures/recorded/). |
 | Behaviour | A pilot of the [acceptance scenarios](evals/scenarios.md) on a scratch project with Claude: 9 of 10 passed; the failure was fixed and needs a re-run. **The 0.2 instructions, including the night shift, have not been run with a real model yet.** |
